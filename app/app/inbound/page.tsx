@@ -1,0 +1,165 @@
+"use client";
+
+import { useState } from "react";
+
+export default function InboundPage() {
+  const [grNumber, setGrNumber] = useState("");
+  const [itemDescription, setItemDescription] = useState("");
+  const [quantityIn, setQuantityIn] = useState("");
+  const [primaryUnit, setPrimaryUnit] = useState("");
+  const [receivedDate, setReceivedDate] = useState("");
+  const [unitQuantity, setUnitQuantity] = useState("");
+  const [partyName, setPartyName] = useState("");
+  const [billNumber, setBillNumber] = useState("");
+  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setMessage(null);
+
+    const res = await fetch("/api/inbound", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ grNumber, itemDescription, quantityIn, primaryUnit, receivedDate, unitQuantity, partyName, billNumber }),
+    });
+    const data = await res.json();
+
+    if (res.ok) {
+      setMessage({ type: "success", text: `Parcel ${grNumber} logged (${quantityIn} ${primaryUnit}).` });
+      setGrNumber("");
+      setItemDescription("");
+      setQuantityIn("");
+      setPrimaryUnit("");
+      setReceivedDate("");
+      setUnitQuantity("");
+      setPartyName("");
+      setBillNumber("");
+    } else {
+      setMessage({ type: "error", text: data.error });
+    }
+    setLoading(false);
+  }
+
+  return (
+    <main className="max-w-md mx-auto p-6">
+      <h1 className="text-2xl font-semibold mb-6">Inbound Parcel</h1>
+
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div>
+          <label className="block text-sm font-medium mb-1">GR Number</label>
+          <input
+            type="text"
+            required
+            value={grNumber}
+            onChange={(e) => setGrNumber(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+            placeholder="e.g. GR-10234"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-1">Party Name <span className="text-gray-400 font-normal">(supplier, optional)</span></label>
+          <input
+            type="text"
+            value={partyName}
+            onChange={(e) => setPartyName(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+            placeholder="e.g. Gurinder Dupatta House"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-1">Bill Number <span className="text-gray-400 font-normal">(optional)</span></label>
+          <input
+            type="text"
+            value={billNumber}
+            onChange={(e) => setBillNumber(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+            placeholder="e.g. INV-4521"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-1">Item Description</label>
+          <input
+            type="text"
+            required
+            value={itemDescription}
+            onChange={(e) => setItemDescription(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+            placeholder="e.g. Cotton Dupatta, Print A"
+          />
+        </div>
+
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label className="block text-sm font-medium mb-1">Quantity (Meters/Pieces)</label>
+            <input
+              type="number"
+              required
+              min={0.01}
+              step="0.01"
+              value={quantityIn}
+              onChange={(e) => setQuantityIn(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium mb-1">Unit</label>
+            <select
+              required
+              value={primaryUnit}
+              onChange={(e) => setPrimaryUnit(e.target.value)}
+              className="w-full border rounded-lg px-3 py-2"
+            >
+              <option value="">Select</option>
+              <option value="meters">Meters</option>
+              <option value="pieces">Pieces</option>
+            </select>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-1">
+            Taka/Bales Quantity <span className="text-gray-400 font-normal">(optional)</span>
+          </label>
+          <input
+            type="number"
+            min={0}
+            step="0.01"
+            value={unitQuantity}
+            onChange={(e) => setUnitQuantity(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+            placeholder="e.g. 40"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-1">Received Date</label>
+          <input
+            type="date"
+            value={receivedDate}
+            onChange={(e) => setReceivedDate(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+          />
+        </div>
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full bg-black text-white rounded-lg py-2 font-medium disabled:opacity-50"
+        >
+          {loading ? "Saving..." : "Log Parcel"}
+        </button>
+      </form>
+
+      {message && (
+        <p className={`mt-4 text-sm ${message.type === "success" ? "text-green-600" : "text-red-600"}`}>
+          {message.text}
+        </p>
+      )}
+    </main>
+  );
+}

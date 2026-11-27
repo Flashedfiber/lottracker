@@ -1,0 +1,50 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../app/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model outbound_entries {
+  id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  parcel_id     String
+  quantity_sold Decimal  @db.Decimal(10, 2)
+  created_at    DateTime @default(now()) @db.Timestamptz(6)
+  sale_id       String
+  parcels       parcels  @relation(fields: [parcel_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  sales         sales    @relation(fields: [sale_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([parcel_id], map: "idx_outbound_parcel")
+  @@index([sale_id], map: "idx_outbound_sale")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model parcels {
+  id               String             @id @default(dbgenerated("(gen_random_uuid())::text"))
+  gr_number        String             @unique
+  item_description String
+  received_date    DateTime           @default(now()) @db.Timestamptz(6)
+  quantity_in      Decimal            @db.Decimal(10, 2)
+  quantity_sold    Decimal            @default(0) @db.Decimal(10, 2)
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  unit_quantity    Decimal?           @db.Decimal(10, 2)
+  quantity_unit    String?
+  primary_unit     String?
+  party_name       String?
+  bill_number      String?
+  outbound_entries outbound_entries[]
+}
+
+model sales {
+  id               String             @id @default(dbgenerated("(gen_random_uuid())::text"))
+  sale_code        String             @unique @default(dbgenerated("('S-'::text || lpad((nextval('sale_code_seq'::regclass))::text, 5, '0'::text))"))
+  buyer_ref        String?
+  sold_date        DateTime           @default(now()) @db.Timestamptz(6)
+  voided_at        DateTime?          @db.Timestamptz(6)
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  outbound_entries outbound_entries[]
+}
