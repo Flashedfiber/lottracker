@@ -6,11 +6,11 @@ type StockRow = {
   gr_number: string;
   item_description: string;
   received_date: string;
-  quantity_in: number;
+  quantity_in: number | string;
   primary_unit: string | null;
-  quantity_sold: number;
-  quantity_remaining: number;
-  unit_quantity: number | null;
+  quantity_sold: number | string;
+  quantity_remaining: number | string;
+  unit_quantity: number | string | null;
   quantity_unit: string | null;
   party_name: string | null;
   bill_number: string | null;
@@ -165,7 +165,9 @@ export default function DashboardPage() {
   // Totals split by unit, since Meters and Pieces can't be summed together
   const totalsByUnit = pendingStock.reduce<Record<string, number>>((acc, s) => {
     const unit = s.primary_unit || "unknown";
-    acc[unit] = (acc[unit] || 0) + s.quantity_remaining;
+    // Keep hundredths as integers while adding to avoid string concatenation
+    // from PostgreSQL NUMERIC JSON values and floating-point rounding.
+    acc[unit] = (acc[unit] || 0) + Math.round(Number(s.quantity_remaining) * 100);
     return acc;
   }, {});
 
@@ -215,7 +217,7 @@ export default function DashboardPage() {
             <div className="flex gap-3">
               {Object.entries(totalsByUnit).map(([unit, total]) => (
                 <p key={unit} className="text-xl font-semibold">
-                  {total} <span className="text-sm font-normal capitalize text-gray-500">{unit}</span>
+                  {total / 100} <span className="text-sm font-normal capitalize text-gray-500">{unit}</span>
                 </p>
               ))}
             </div>

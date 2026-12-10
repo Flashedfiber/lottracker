@@ -5,11 +5,11 @@ type StockRow = {
   gr_number: string;
   item_description: string;
   received_date: string;
-  quantity_in: number;
+  quantity_in: number | string;
   primary_unit: string | null;
-  quantity_sold: number;
-  quantity_remaining: number;
-  unit_quantity: number | null;
+  quantity_sold: number | string;
+  quantity_remaining: number | string;
+  unit_quantity: number | string | null;
   quantity_unit: string | null;
   party_name: string | null;
   bill_number: string | null;
@@ -18,7 +18,10 @@ type StockRow = {
 
 function csvEscape(value: string | number | null): string {
   if (value === null || value === undefined) return "";
-  const str = String(value);
+  let str = String(value);
+  // Spreadsheet programs may evaluate cells beginning with formula characters,
+  // including when whitespace or control characters precede the formula.
+  if (/^[\u0000-\u0020\uFEFF]*[=+@-]/.test(str)) str = `'${str}`;
   if (str.includes(",") || str.includes('"') || str.includes("\n")) {
     return `"${str.replace(/"/g, '""')}"`;
   }

@@ -39,6 +39,12 @@ model parcels {
   outbound_entries outbound_entries[]
 }
 
+model parties {
+  id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  name       String   @unique
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
 model sales {
   id               String             @id @default(dbgenerated("(gen_random_uuid())::text"))
   sale_code        String             @unique @default(dbgenerated("('S-'::text || lpad((nextval('sale_code_seq'::regclass))::text, 5, '0'::text))"))

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 
 export async function POST(req: NextRequest) {
   const { grNumber, itemDescription, quantityIn, primaryUnit, receivedDate, unitQuantity, partyName, billNumber } = await req.json();
+  const cleanPartyName = typeof partyName === "string" ? partyName.trim() : "";
 
   if (!grNumber || !itemDescription || !quantityIn || Number(quantityIn) <= 0 || !primaryUnit) {
     return NextResponse.json(
@@ -12,18 +13,29 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const parcel = await prisma.parcels.create({
-      data: {
-        gr_number: grNumber.trim(),
-        item_description: itemDescription.trim(),
-        quantity_in: Number(quantityIn),
-        primary_unit: primaryUnit,
-        received_date: receivedDate ? new Date(receivedDate) : new Date(),
-        unit_quantity: unitQuantity ? Number(unitQuantity) : null,
-        quantity_unit: unitQuantity ? "taka_bale" : null,
-        party_name: partyName ? partyName.trim() : null,
-        bill_number: billNumber ? billNumber.trim() : null,
-      },
+    const parcel = await prisma.$transaction(async (tx) => {
+      const created = await tx.parcels.create({
+        data: {
+          gr_number: grNumber.trim(),
+          item_description: itemDescription.trim(),
+          quantity_in: Number(quantityIn),
+          primary_unit: primaryUnit,
+          received_date: receivedDate ? new Date(receivedDate) : new Date(),
+          unit_quantity: unitQuantity ? Number(unitQuantity) : null,
+          quantity_unit: unitQuantity ? "taka_bale" : null,
+          party_name: cleanPartyName || null,
+          bill_number: billNumber ? billNumber.trim() : null,
+        },
+      });
+
+      if (cleanPartyName) {
+        await tx.$executeRaw`
+          INSERT INTO parties (name) VALUES (${cleanPartyName})
+          ON CONFLICT (name) DO NOTHING
+        `;
+      }
+
+      return created;
     });
     return NextResponse.json({ success: true, parcel });
   } catch (err: any) {

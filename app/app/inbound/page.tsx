@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 export default function InboundPage() {
   const [grNumber, setGrNumber] = useState("");
@@ -10,9 +10,17 @@ export default function InboundPage() {
   const [receivedDate, setReceivedDate] = useState("");
   const [unitQuantity, setUnitQuantity] = useState("");
   const [partyName, setPartyName] = useState("");
+  const [parties, setParties] = useState<string[]>([]);
   const [billNumber, setBillNumber] = useState("");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    fetch("/api/parties")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: unknown) => setParties(Array.isArray(data) ? data.filter((name): name is string => typeof name === "string") : []))
+      .catch(() => setParties([]));
+  }, []);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -35,6 +43,11 @@ export default function InboundPage() {
       setReceivedDate("");
       setUnitQuantity("");
       setPartyName("");
+      setParties((current) =>
+        partyName.trim() && !current.includes(partyName.trim())
+          ? [...current, partyName.trim()].sort((a, b) => a.localeCompare(b))
+          : current
+      );
       setBillNumber("");
     } else {
       setMessage({ type: "error", text: data.error });
@@ -67,7 +80,12 @@ export default function InboundPage() {
             onChange={(e) => setPartyName(e.target.value)}
             className="w-full border rounded-lg px-3 py-2"
             placeholder="e.g. Gurinder Dupatta House"
+            list="saved-parties"
           />
+          <datalist id="saved-parties">
+            {parties.map((party) => <option key={party} value={party} />)}
+          </datalist>
+          <p className="mt-1 text-xs text-gray-400">Select a saved supplier or type a new name to save it for later.</p>
         </div>
 
         <div>
