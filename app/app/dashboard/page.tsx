@@ -32,13 +32,13 @@ type SaleRow = {
   voided_at: string | null;
 };
 
-function StockTable({ rows }: { rows: StockRow[] }) {
+function StockTable({ rows, hideItem = false }: { rows: StockRow[]; hideItem?: boolean }) {
   return (
     <table className="w-full text-xs border-collapse">
       <thead>
-        <tr className="border-b text-left text-gray-400">
+        <tr className="border-b text-left text-muted">
           <th className="py-1.5 pr-3">GR Number</th>
-          <th className="py-1.5 pr-3">Item</th>
+          {!hideItem && <th className="py-1.5 pr-3">Item</th>}
           <th className="py-1.5 pr-3">Party</th>
           <th className="py-1.5 pr-3">Bill</th>
           <th className="py-1.5 pr-3">Received</th>
@@ -50,18 +50,18 @@ function StockTable({ rows }: { rows: StockRow[] }) {
       </thead>
       <tbody>
         {rows.map((row) => (
-          <tr key={row.gr_number} className={`border-b border-gray-900 ${!row.is_active ? "text-gray-500" : ""}`}>
+          <tr key={row.gr_number} className={`border-b border-line ${!row.is_active ? "text-subtle" : ""}`}>
             <td className="py-1 pr-3 font-medium">{row.gr_number}</td>
-            <td className="py-1 pr-3">{row.item_description}</td>
+            {!hideItem && <td className="py-1 pr-3">{row.item_description}</td>}
             <td className="py-1 pr-3">{row.party_name || "—"}</td>
             <td className="py-1 pr-3">{row.bill_number || "—"}</td>
             <td className="py-1 pr-3 whitespace-nowrap">{new Date(row.received_date).toLocaleDateString()}</td>
             <td className="py-1 pr-3 text-right whitespace-nowrap">
-              {row.quantity_in} <span className="text-gray-500">{row.primary_unit}</span>
+              {row.quantity_in} <span className="text-subtle">{row.primary_unit}</span>
             </td>
             <td className="py-1 pr-3 text-right">{row.quantity_sold}</td>
             <td className="py-1 pr-3 text-right font-medium whitespace-nowrap">
-              {row.quantity_remaining} <span className="text-gray-500 font-normal">{row.primary_unit}</span>
+              {row.quantity_remaining} <span className="text-subtle font-normal">{row.primary_unit}</span>
             </td>
             <td className="py-1 pr-3 whitespace-nowrap">
               {row.unit_quantity ? `${row.unit_quantity} T/B` : "—"}
@@ -74,6 +74,23 @@ function StockTable({ rows }: { rows: StockRow[] }) {
 }
 
 const SALES_PAGE_SIZE = 25;
+
+// Sum remaining stock per unit in integer hundredths (Meters and Pieces can't be added together).
+function sumByUnit(rows: StockRow[]) {
+  return rows.reduce<Record<string, number>>((acc, s) => {
+    const unit = s.primary_unit || "unknown";
+    acc[unit] = (acc[unit] || 0) + Math.round(Number(s.quantity_remaining) * 100);
+    return acc;
+  }, {});
+}
+
+function formatTotals(totals: Record<string, number>) {
+  const entries = Object.entries(totals);
+  if (entries.length === 0) return "0";
+  return entries.map(([unit, total]) => `${total / 100} ${unit}`).join(" + ");
+}
+
+const itemAnchor = (name: string) => "item-" + name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
 
 export default function DashboardPage() {
   const [stock, setStock] = useState<StockRow[]>([]);
@@ -163,20 +180,23 @@ export default function DashboardPage() {
   }
 
   // Totals split by unit, since Meters and Pieces can't be summed together
-  const totalsByUnit = pendingStock.reduce<Record<string, number>>((acc, s) => {
-    const unit = s.primary_unit || "unknown";
-    // Keep hundredths as integers while adding to avoid string concatenation
-    // from PostgreSQL NUMERIC JSON values and floating-point rounding.
-    acc[unit] = (acc[unit] || 0) + Math.round(Number(s.quantity_remaining) * 100);
-    return acc;
-  }, {});
+  const totalsByUnit = sumByUnit(pendingStock);
+
+  // Pending stock grouped by item
+  const pendingByItem = new Map<string, StockRow[]>();
+  for (const s of pendingStock) {
+    const list = pendingByItem.get(s.item_description) ?? [];
+    list.push(s);
+    pendingByItem.set(s.item_description, list);
+  }
+  const itemGroups = Array.from(pendingByItem.entries()).sort(([a], [b]) => a.localeCompare(b));
 
   return (
     <main className="max-w-5xl mx-auto p-6">
       <div className="flex items-center justify-between mb-4">
         <h1 className="text-2xl font-semibold">Stock Dashboard</h1>
         {lastUpdated && (
-          <span className="text-xs text-gray-400">
+          <span className="text-xs text-muted">
             Updated {lastUpdated.toLocaleTimeString()}
           </span>
         )}
@@ -191,33 +211,33 @@ export default function DashboardPage() {
           className="flex-1 border rounded-lg px-3 py-1.5 text-sm"
         />
         <a href="/api/stock/export"
-          className="shrink-0 border rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-gray-800 transition-colors"
+          className="shrink-0 border rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-soft transition-colors"
         >
           Export CSV
         </a>
       </div>
 
       {/* Jump nav */}
-      <div className="flex gap-4 mb-4 text-xs text-gray-400 sticky top-14 bg-black/95 backdrop-blur py-2 z-[5] border-b">
-        <a href="#pending" className="hover:text-white">Pending ({pendingStock.length})</a>
-        <a href="#soldout" className="hover:text-white">Sold Out ({soldOutStock.length})</a>
-        <a href="#sales" className="hover:text-white">All Sales ({filteredSales.length})</a>
+      <div className="flex gap-4 mb-4 text-xs text-muted sticky top-14 bg-nav backdrop-blur py-2 z-[5] border-b">
+        <a href="#pending" className="hover:text-ink">Pending ({pendingStock.length})</a>
+        <a href="#soldout" className="hover:text-ink">Sold Out ({soldOutStock.length})</a>
+        <a href="#sales" className="hover:text-ink">All Sales ({filteredSales.length})</a>
       </div>
 
-      <div className="mb-5 p-3 border rounded-lg bg-gray-50 flex gap-8">
+      <div className="mb-3 p-3 border rounded-lg bg-panel text-panel-ink flex gap-8">
         <div>
-          <p className="text-xs text-gray-500">Pending GR Numbers</p>
+          <p className="text-xs text-subtle">Pending GR Numbers</p>
           <p className="text-xl font-semibold">{pendingStock.length}</p>
         </div>
         <div>
-          <p className="text-xs text-gray-500">Remaining Stock</p>
+          <p className="text-xs text-subtle">Remaining Stock</p>
           {Object.entries(totalsByUnit).length === 0 ? (
             <p className="text-xl font-semibold">0</p>
           ) : (
             <div className="flex gap-3">
               {Object.entries(totalsByUnit).map(([unit, total]) => (
                 <p key={unit} className="text-xl font-semibold">
-                  {total / 100} <span className="text-sm font-normal capitalize text-gray-500">{unit}</span>
+                  {total / 100} <span className="text-sm font-normal capitalize text-subtle">{unit}</span>
                 </p>
               ))}
             </div>
@@ -225,16 +245,42 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {itemGroups.length > 0 && (
+        <div className="mb-5 grid grid-cols-2 sm:grid-cols-3 gap-2">
+          {itemGroups.map(([name, rows]) => (
+            <a
+              key={name}
+              href={`#${itemAnchor(name)}`}
+              className="p-2.5 border rounded-lg bg-panel text-panel-ink hover:bg-panel-hover transition-colors"
+            >
+              <p className="text-xs text-subtle truncate">{name}</p>
+              <p className="text-base font-semibold">{formatTotals(sumByUnit(rows))}</p>
+              <p className="text-xs text-subtle">{rows.length} GR number{rows.length > 1 ? "s" : ""}</p>
+            </a>
+          ))}
+        </div>
+      )}
+
       <h2 id="pending" className="text-lg font-semibold mb-2 scroll-mt-28">
-        Pending Stock <span className="text-sm font-normal text-gray-500">({pendingStock.length})</span>
+        Pending Stock <span className="text-sm font-normal text-subtle">({pendingStock.length})</span>
       </h2>
       <div className="overflow-x-auto mb-6">
-        <StockTable rows={pendingStock} />
+        {itemGroups.map(([name, rows]) => (
+          <section key={name} id={itemAnchor(name)} className="mb-6 scroll-mt-28">
+            <div className="flex items-baseline justify-between border-b border-line-strong pb-1 mb-1">
+              <h3 className="text-base font-semibold">{name}</h3>
+              <span className="text-xs text-muted">
+                {rows.length} GR · {formatTotals(sumByUnit(rows))} remaining
+              </span>
+            </div>
+            <StockTable rows={rows} hideItem />
+          </section>
+        ))}
         {stock.length === 0 && (
-          <p className="text-center text-gray-400 py-6 text-sm">No parcels logged yet.</p>
+          <p className="text-center text-muted py-6 text-sm">No parcels logged yet.</p>
         )}
         {stock.length > 0 && pendingStock.length === 0 && (
-          <p className="text-center text-gray-400 py-6 text-sm">
+          <p className="text-center text-muted py-6 text-sm">
             {search ? `No pending matches for "${search}".` : "No pending stock — everything is sold out."}
           </p>
         )}
@@ -243,7 +289,7 @@ export default function DashboardPage() {
       <button
         id="soldout"
         onClick={() => setShowSoldOut((v) => !v)}
-        className="flex items-center gap-2 text-sm font-medium mb-2 text-gray-400 hover:text-white transition-colors scroll-mt-28"
+        className="flex items-center gap-2 text-sm font-medium mb-2 text-muted hover:text-ink transition-colors scroll-mt-28"
       >
         <span>{showSoldOut ? "▼" : "▶"}</span>
         Sold Out ({soldOutStock.length})
@@ -252,23 +298,23 @@ export default function DashboardPage() {
         <div className="overflow-x-auto mb-6">
           <StockTable rows={soldOutStock} />
           {soldOutStock.length === 0 && (
-            <p className="text-center text-gray-400 py-6 text-sm">No sold-out GR numbers.</p>
+            <p className="text-center text-muted py-6 text-sm">No sold-out GR numbers.</p>
           )}
         </div>
       )}
 
       <h2 id="sales" className="text-lg font-semibold mt-2 mb-2 scroll-mt-28">
-        All Sales <span className="text-sm font-normal text-gray-500">({filteredSales.length})</span>
+        All Sales <span className="text-sm font-normal text-subtle">({filteredSales.length})</span>
       </h2>
       {voidMessage && (
-        <p className={`mb-2 text-sm ${voidMessage.type === "success" ? "text-green-600" : "text-red-600"}`}>
+        <p className={`mb-2 text-sm ${voidMessage.type === "success" ? "text-ok" : "text-danger"}`}>
           {voidMessage.text}
         </p>
       )}
       <div className="overflow-x-auto">
         <table className="w-full text-xs border-collapse">
           <thead>
-            <tr className="border-b text-left text-gray-400">
+            <tr className="border-b text-left text-muted">
               <th className="py-1.5 pr-3">Code</th>
               <th className="py-1.5 pr-3">GR Number</th>
               <th className="py-1.5 pr-3">Item</th>
@@ -282,8 +328,8 @@ export default function DashboardPage() {
           </thead>
           <tbody>
             {visibleSales.map((sale) => (
-              <tr key={sale.line_id} className={`border-b border-gray-900 ${sale.voided_at ? "text-gray-500 line-through" : ""}`}>
-                <td className="py-1 pr-3 text-gray-400 whitespace-nowrap">{sale.sale_code}</td>
+              <tr key={sale.line_id} className={`border-b border-line ${sale.voided_at ? "text-subtle line-through" : ""}`}>
+                <td className="py-1 pr-3 text-muted whitespace-nowrap">{sale.sale_code}</td>
                 <td className="py-1 pr-3 font-medium">{sale.gr_number}</td>
                 <td className="py-1 pr-3">{sale.item_description}</td>
                 <td className="py-1 pr-3">{sale.party_name || "—"}</td>
@@ -298,7 +344,7 @@ export default function DashboardPage() {
                     <button
                       onClick={() => handleVoid(sale.sale_id)}
                       disabled={voidingId === sale.sale_id}
-                      className="text-red-600 hover:underline text-xs font-medium disabled:opacity-50"
+                      className="text-danger hover:underline text-xs font-medium disabled:opacity-50"
                     >
                       {voidingId === sale.sale_id ? "Voiding..." : "Void"}
                     </button>
@@ -309,15 +355,15 @@ export default function DashboardPage() {
           </tbody>
         </table>
         {sales.length === 0 && (
-          <p className="text-center text-gray-400 py-6 text-sm">No sales logged yet.</p>
+          <p className="text-center text-muted py-6 text-sm">No sales logged yet.</p>
         )}
         {sales.length > 0 && filteredSales.length === 0 && (
-          <p className="text-center text-gray-400 py-6 text-sm">No matches for "{search}".</p>
+          <p className="text-center text-muted py-6 text-sm">No matches for "{search}".</p>
         )}
         {filteredSales.length > salesShown && (
           <button
             onClick={() => setSalesShown((n) => n + SALES_PAGE_SIZE)}
-            className="w-full text-center text-sm text-gray-400 hover:text-white py-3 border-t border-gray-900"
+            className="w-full text-center text-sm text-muted hover:text-ink py-3 border-t border-line"
           >
             Show {Math.min(SALES_PAGE_SIZE, filteredSales.length - salesShown)} more ({filteredSales.length - salesShown} remaining)
           </button>

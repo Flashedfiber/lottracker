@@ -11,8 +11,8 @@ type ActiveParcel = {
   bill_number: string | null;
 };
 
-type Line = { text: string; gr: string; qty: string };
-const emptyLine = (): Line => ({ text: "", gr: "", qty: "" });
+type Line = { item: string; text: string; gr: string; qty: string };
+const emptyLine = (): Line => ({ item: "", text: "", gr: "", qty: "" });
 
 export default function OutboundPage() {
   const [parcels, setParcels] = useState<ActiveParcel[]>([]);
@@ -42,12 +42,15 @@ export default function OutboundPage() {
   const update = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
+  const itemNames = Array.from(new Set(parcels.map((p) => p.item_description))).sort((a, b) => a.localeCompare(b));
+
   const chosen = new Set(lines.map((l) => l.gr).filter(Boolean));
 
   function optionsFor(i: number) {
     const q = lines[i].text.trim().toLowerCase();
     return parcels.filter((p) => {
       if (chosen.has(p.gr_number) && lines[i].gr !== p.gr_number) return false;
+      if (lines[i].item && p.item_description !== lines[i].item) return false;
       if (!q) return true;
       return (
         p.gr_number.toLowerCase().includes(q) ||
@@ -108,7 +111,7 @@ export default function OutboundPage() {
           return (
             <div key={i} className="border rounded-lg p-3 space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-gray-400">Item {i + 1}</span>
+                <span className="text-xs text-muted">Item {i + 1}</span>
                 {lines.length > 1 && (
                   <button
                     type="button"
@@ -116,11 +119,28 @@ export default function OutboundPage() {
                       setLines((ls) => ls.filter((_, idx) => idx !== i));
                       setOpenIdx(null);
                     }}
-                    className="text-xs text-red-500 hover:underline"
+                    className="text-xs text-danger hover:underline"
                   >
                     Remove
                   </button>
                 )}
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Item</label>
+                <select
+                  value={line.item}
+                  onChange={(e) => {
+                    update(i, { item: e.target.value, gr: "", text: "" });
+                    setOpenIdx(null);
+                  }}
+                  className="w-full border rounded-lg px-3 py-2"
+                >
+                  <option value="">All items</option>
+                  {itemNames.map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
               </div>
 
               <div data-combo className="relative">
@@ -139,7 +159,7 @@ export default function OutboundPage() {
                   autoComplete="off"
                 />
                 {openIdx === i && opts.length > 0 && (
-                  <ul className="absolute z-20 mt-1 w-full bg-black border rounded-lg max-h-60 overflow-y-auto shadow-lg">
+                  <ul className="absolute z-20 mt-1 w-full bg-menu border rounded-lg max-h-60 overflow-y-auto shadow-lg">
                     {opts.map((o) => (
                       <li
                         key={o.gr_number}
@@ -147,14 +167,14 @@ export default function OutboundPage() {
                           update(i, { gr: o.gr_number, text: o.gr_number });
                           setOpenIdx(null);
                         }}
-                        className="px-3 py-2 cursor-pointer hover:bg-gray-800 text-sm border-b last:border-b-0"
+                        className="px-3 py-2 cursor-pointer hover:bg-soft text-sm border-b last:border-b-0"
                       >
                         <div>
                           <span className="font-medium">{o.gr_number}</span> — {o.item_description}{" "}
-                          <span className="text-gray-400">({o.quantity_remaining} {o.primary_unit} remaining)</span>
+                          <span className="text-muted">({o.quantity_remaining} {o.primary_unit} remaining)</span>
                         </div>
                         {(o.party_name || o.bill_number) && (
-                          <div className="text-xs text-gray-500 mt-0.5">
+                          <div className="text-xs text-subtle mt-0.5">
                             {o.party_name && <span>{o.party_name}</span>}
                             {o.party_name && o.bill_number && <span> · </span>}
                             {o.bill_number && <span>Bill: {o.bill_number}</span>}
@@ -165,15 +185,15 @@ export default function OutboundPage() {
                   </ul>
                 )}
                 {openIdx === i && line.text && opts.length === 0 && (
-                  <div className="absolute z-20 mt-1 w-full bg-black border rounded-lg px-3 py-2 text-sm text-gray-400">
+                  <div className="absolute z-20 mt-1 w-full bg-menu border rounded-lg px-3 py-2 text-sm text-muted">
                     No matching GR numbers in stock.
                   </div>
                 )}
               </div>
 
               {p && (
-                <p className="text-sm text-gray-500">
-                  Available: <span className="font-medium">{p.quantity_remaining}</span> {p.primary_unit}
+                <p className="text-sm text-subtle">
+                  <span className="font-medium">{p.item_description}</span> · Available: <span className="font-medium">{p.quantity_remaining}</span> {p.primary_unit}
                 </p>
               )}
 
@@ -197,7 +217,7 @@ export default function OutboundPage() {
         <button
           type="button"
           onClick={() => setLines((ls) => [...ls, emptyLine()])}
-          className="w-full border rounded-lg py-2 text-sm font-medium hover:bg-gray-800 transition-colors"
+          className="w-full border rounded-lg py-2 text-sm font-medium hover:bg-soft transition-colors"
         >
           + Add another item
         </button>
@@ -205,14 +225,14 @@ export default function OutboundPage() {
         <button
           type="submit"
           disabled={loading || !ready}
-          className="w-full bg-black text-white rounded-lg py-2 font-medium disabled:opacity-50"
+          className="w-full bg-accent text-accent-ink rounded-lg py-2 font-medium disabled:opacity-50"
         >
           {loading ? "Processing..." : `Log Sale (${lines.length} item${lines.length > 1 ? "s" : ""})`}
         </button>
       </form>
 
       {message && (
-        <p className={`mt-4 text-sm ${message.type === "success" ? "text-green-600" : "text-red-600"}`}>
+        <p className={`mt-4 text-sm ${message.type === "success" ? "text-ok" : "text-danger"}`}>
           {message.text}
         </p>
       )}

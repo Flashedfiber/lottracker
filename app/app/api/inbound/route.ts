@@ -1,30 +1,55 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 
+const QTY = /^\d+(\.\d{1,2})?$/;
+
 export async function POST(req: NextRequest) {
   const { grNumber, itemDescription, quantityIn, primaryUnit, receivedDate, unitQuantity, partyName, billNumber } = await req.json();
   const cleanPartyName = typeof partyName === "string" ? partyName.trim() : "";
+  const gr = String(grNumber ?? "").trim();
+  const itemInput = String(itemDescription ?? "").trim();
+  const qty = String(quantityIn ?? "").trim();
 
-  if (!grNumber || !itemDescription || !quantityIn || Number(quantityIn) <= 0 || !primaryUnit) {
+  if (!gr || !itemInput || !qty || !primaryUnit) {
     return NextResponse.json(
-      { error: "GR Number, Item Description, Quantity, and Unit (Meters/Pieces) are required." },
+      { error: "GR Number, Item, Quantity, and Unit (Meters/Pieces) are required." },
       { status: 400 }
     );
+  }
+  if (!QTY.test(qty) || Number(qty) <= 0) {
+    return NextResponse.json({ error: "Invalid quantity." }, { status: 400 });
+  }
+  if (primaryUnit !== "meters" && primaryUnit !== "pieces") {
+    return NextResponse.json({ error: "Unit must be meters or pieces." }, { status: 400 });
+  }
+  if (unitQuantity && !QTY.test(String(unitQuantity))) {
+    return NextResponse.json({ error: "Invalid Taka/Bales quantity." }, { status: 400 });
+  }
+  if (receivedDate && Number.isNaN(new Date(receivedDate).getTime())) {
+    return NextResponse.json({ error: "Invalid received date." }, { status: 400 });
+  }
+
+  // Item must be one of the preset items; use the stored spelling.
+  const preset = await prisma.$queryRaw<{ name: string }[]>`
+    SELECT name FROM items WHERE lower(name) = lower(${itemInput})
+  `;
+  if (preset.length === 0) {
+    return NextResponse.json({ error: `Item "${itemInput}" is not in the item list. Add it on the Items page first.` }, { status: 400 });
   }
 
   try {
     const parcel = await prisma.$transaction(async (tx) => {
       const created = await tx.parcels.create({
         data: {
-          gr_number: grNumber.trim(),
-          item_description: itemDescription.trim(),
-          quantity_in: Number(quantityIn),
+          gr_number: gr,
+          item_description: preset[0].name,
+          quantity_in: Number(qty),
           primary_unit: primaryUnit,
           received_date: receivedDate ? new Date(receivedDate) : new Date(),
           unit_quantity: unitQuantity ? Number(unitQuantity) : null,
           quantity_unit: unitQuantity ? "taka_bale" : null,
           party_name: cleanPartyName || null,
-          bill_number: billNumber ? billNumber.trim() : null,
+          bill_number: billNumber ? String(billNumber).trim() : null,
         },
       });
 
@@ -40,7 +65,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, parcel });
   } catch (err: any) {
     if (err.code === "P2002") {
-      return NextResponse.json({ error: `GR Number "${grNumber}" already exists.` }, { status: 409 });
+      return NextResponse.json({ error: `GR Number "${gr}" already exists.` }, { status: 409 });
     }
     console.error(err);
     return NextResponse.json({ error: "Failed to save parcel." }, { status: 500 });

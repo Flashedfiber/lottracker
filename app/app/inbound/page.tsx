@@ -11,6 +11,7 @@ export default function InboundPage() {
   const [unitQuantity, setUnitQuantity] = useState("");
   const [partyName, setPartyName] = useState("");
   const [parties, setParties] = useState<string[]>([]);
+  const [items, setItems] = useState<{ name: string; default_unit: string | null }[]>([]);
   const [billNumber, setBillNumber] = useState("");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
@@ -20,6 +21,13 @@ export default function InboundPage() {
       .then((res) => (res.ok ? res.json() : []))
       .then((data: unknown) => setParties(Array.isArray(data) ? data.filter((name): name is string => typeof name === "string") : []))
       .catch(() => setParties([]));
+  }, []);
+
+  useEffect(() => {
+    fetch("/api/items")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: unknown) => setItems(Array.isArray(data) ? data : []))
+      .catch(() => setItems([]));
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -73,7 +81,7 @@ export default function InboundPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-1">Party Name <span className="text-gray-400 font-normal">(supplier, optional)</span></label>
+          <label className="block text-sm font-medium mb-1">Party Name <span className="text-muted font-normal">(supplier, optional)</span></label>
           <input
             type="text"
             value={partyName}
@@ -85,11 +93,11 @@ export default function InboundPage() {
           <datalist id="saved-parties">
             {parties.map((party) => <option key={party} value={party} />)}
           </datalist>
-          <p className="mt-1 text-xs text-gray-400">Select a saved supplier or type a new name to save it for later.</p>
+          <p className="mt-1 text-xs text-muted">Select a saved supplier or type a new name to save it for later.</p>
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-1">Bill Number <span className="text-gray-400 font-normal">(optional)</span></label>
+          <label className="block text-sm font-medium mb-1">Bill Number <span className="text-muted font-normal">(optional)</span></label>
           <input
             type="text"
             value={billNumber}
@@ -100,15 +108,26 @@ export default function InboundPage() {
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-1">Item Description</label>
-          <input
-            type="text"
+          <label className="block text-sm font-medium mb-1">Item</label>
+          <select
             required
             value={itemDescription}
-            onChange={(e) => setItemDescription(e.target.value)}
+            onChange={(e) => {
+              const name = e.target.value;
+              setItemDescription(name);
+              const unit = items.find((i) => i.name === name)?.default_unit;
+              if (unit) setPrimaryUnit(unit);
+            }}
             className="w-full border rounded-lg px-3 py-2"
-            placeholder="e.g. Cotton Dupatta, Print A"
-          />
+          >
+            <option value="">Select item</option>
+            {items.map((item) => (
+              <option key={item.name} value={item.name}>{item.name}</option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-muted">
+            Not listed? <a href="/items" className="underline">Add a new item</a> first.
+          </p>
         </div>
 
         <div className="grid grid-cols-2 gap-3">
@@ -141,7 +160,7 @@ export default function InboundPage() {
 
         <div>
           <label className="block text-sm font-medium mb-1">
-            Taka/Bales Quantity <span className="text-gray-400 font-normal">(optional)</span>
+            Taka/Bales Quantity <span className="text-muted font-normal">(optional)</span>
           </label>
           <input
             type="number"
@@ -167,14 +186,14 @@ export default function InboundPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full bg-black text-white rounded-lg py-2 font-medium disabled:opacity-50"
+          className="w-full bg-accent text-accent-ink rounded-lg py-2 font-medium disabled:opacity-50"
         >
           {loading ? "Saving..." : "Log Parcel"}
         </button>
       </form>
 
       {message && (
-        <p className={`mt-4 text-sm ${message.type === "success" ? "text-green-600" : "text-red-600"}`}>
+        <p className={`mt-4 text-sm ${message.type === "success" ? "text-ok" : "text-danger"}`}>
           {message.text}
         </p>
       )}

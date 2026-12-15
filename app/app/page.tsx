@@ -15,10 +15,10 @@ export default function Home() {
           <Link
             key={c.href}
             href={c.href}
-            className="border rounded-xl p-5 hover:bg-gray-900 transition-colors"
+            className="border rounded-xl p-5 hover:bg-soft transition-colors"
           >
             <h2 className="font-medium mb-1">{c.title}</h2>
-            <p className="text-sm text-gray-400">{c.desc}</p>
+            <p className="text-sm text-muted">{c.desc}</p>
           </Link>
         ))}
       </div>

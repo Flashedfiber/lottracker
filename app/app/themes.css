@@ -1,0 +1,76 @@
+/* Theme palettes. Pick one with data-theme on <html> (see ThemeSwitcher). */
+
+html:not([data-theme]), html[data-theme="dark"] {
+  --t-page: #0a0a0a; --t-ink: #ededed; --t-muted: #9ca3af; --t-subtle: #8b93a1;
+  --t-nav: rgb(0 0 0 / 0.95); --t-nav-ink: #d1d5db; --t-soft: #1f2937;
+  --t-pill: #ffffff; --t-pill-ink: #000000;
+  --t-panel: #f9fafb; --t-panel-ink: #111827; --t-panel-hover: #ffffff;
+  --t-line: #1f2937; --t-line-strong: #374151; --t-border: #52525b;
+  --t-accent: #000000; --t-accent-ink: #ffffff; --t-menu: #000000;
+  --t-danger: #f87171; --t-ok: #4ade80; color-scheme: dark;
+}
+html[data-theme="light"] {
+  --t-page: #f4f5f7; --t-ink: #111827; --t-muted: #6b7280; --t-subtle: #4b5563;
+  --t-nav: rgb(255 255 255 / 0.92); --t-nav-ink: #374151; --t-soft: #e5e7eb;
+  --t-pill: #111827; --t-pill-ink: #ffffff;
+  --t-panel: #ffffff; --t-panel-ink: #111827; --t-panel-hover: #f3f4f6;
+  --t-line: #e5e7eb; --t-line-strong: #d1d5db; --t-border: #d1d5db;
+  --t-accent: #111827; --t-accent-ink: #ffffff; --t-menu: #ffffff;
+  --t-danger: #dc2626; --t-ok: #16a34a; color-scheme: light;
+}
+html[data-theme="midnight"] {
+  --t-page: #0b1220; --t-ink: #e2e8f0; --t-muted: #94a3b8; --t-subtle: #7c8ba1;
+  --t-nav: rgb(15 23 42 / 0.95); --t-nav-ink: #cbd5e1; --t-soft: #1e293b;
+  --t-pill: #38bdf8; --t-pill-ink: #0b1220;
+  --t-panel: #f1f5f9; --t-panel-ink: #0f172a; --t-panel-hover: #ffffff;
+  --t-line: #1e293b; --t-line-strong: #334155; --t-border: #334155;
+  --t-accent: #38bdf8; --t-accent-ink: #0b1220; --t-menu: #0f172a;
+  --t-danger: #f87171; --t-ok: #4ade80; color-scheme: dark;
+}
+html[data-theme="emerald"] {
+  --t-page: #07140f; --t-ink: #e6f4ec; --t-muted: #8fb5a2; --t-subtle: #7aa08e;
+  --t-nav: rgb(6 24 17 / 0.95); --t-nav-ink: #b9dcc9; --t-soft: #11301f;
+  --t-pill: #34d399; --t-pill-ink: #052e1f;
+  --t-panel: #ecfdf5; --t-panel-ink: #052e1f; --t-panel-hover: #ffffff;
+  --t-line: #12281c; --t-line-strong: #1f4a34; --t-border: #1f4a34;
+  --t-accent: #34d399; --t-accent-ink: #052e1f; --t-menu: #0a1f16;
+  --t-danger: #fb7185; --t-ok: #4ade80; color-scheme: dark;
+}
+html[data-theme="sand"] {
+  --t-page: #f7f3ea; --t-ink: #2b2417; --t-muted: #8a7f6a; --t-subtle: #6f6552;
+  --t-nav: rgb(255 252 244 / 0.95); --t-nav-ink: #5a4f3a; --t-soft: #ece4d2;
+  --t-pill: #2b2417; --t-pill-ink: #f7f3ea;
+  --t-panel: #fffdf8; --t-panel-ink: #2b2417; --t-panel-hover: #ffffff;
+  --t-line: #e7dfcc; --t-line-strong: #d6cbb0; --t-border: #d6cbb0;
+  --t-accent: #2b2417; --t-accent-ink: #f7f3ea; --t-menu: #fffdf8;
+  --t-danger: #b91c1c; --t-ok: #15803d; color-scheme: light;
+}
+
+@theme inline {
+  --color-page: var(--t-page);
+  --color-ink: var(--t-ink);
+  --color-muted: var(--t-muted);
+  --color-subtle: var(--t-subtle);
+  --color-nav: var(--t-nav);
+  --color-nav-ink: var(--t-nav-ink);
+  --color-soft: var(--t-soft);
+  --color-pill: var(--t-pill);
+  --color-pill-ink: var(--t-pill-ink);
+  --color-panel: var(--t-panel);
+  --color-panel-ink: var(--t-panel-ink);
+  --color-panel-hover: var(--t-panel-hover);
+  --color-line: var(--t-line);
+  --color-line-strong: var(--t-line-strong);
+  --color-accent: var(--t-accent);
+  --color-accent-ink: var(--t-accent-ink);
+  --color-menu: var(--t-menu);
+  --color-danger: var(--t-danger);
+  --color-ok: var(--t-ok);
+}
+
+@layer base {
+  *, ::before, ::after { border-color: var(--t-border); }
+}
+
+html body { background: var(--t-page); color: var(--t-ink); }
+html select option { background-color: var(--t-menu); color: var(--t-ink); }
