@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
+import { verifyEditRequest } from "@/lib/edit-auth";
 
 const QTY = /^\d+(\.\d{1,2})?$/;
 
@@ -18,6 +19,11 @@ type LinePatch = {
 };
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const auth = verifyEditRequest(req);
+  if (!auth.ok) {
+    return NextResponse.json({ error: auth.error }, { status: auth.status });
+  }
+
   const { id } = await params;
   const body = await req.json().catch(() => ({}));
 

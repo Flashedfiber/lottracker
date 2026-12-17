@@ -21,6 +21,7 @@ import EditParcelModal from "../components/EditParcelModal";
 import EditSaleModal from "../components/EditSaleModal";
 import GrDetailDrawer from "../components/GrDetailDrawer";
 import DispatchSlipModal from "../components/DispatchSlipModal";
+import EditPasswordGate from "../components/EditPasswordGate";
 
 function StockTable({
   rows,
@@ -139,6 +140,7 @@ export default function DashboardPage() {
   const [groupBy, setGroupBy] = useState<"item" | "party">("item");
   const [salesShown, setSalesShown] = useState(SALES_PAGE_SIZE);
   const [voidingId, setVoidingId] = useState<string | null>(null);
+  const [voidTarget, setVoidTarget] = useState<{ id: string; code: string } | null>(null);
   const [actionMessage, setActionMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [editingParcel, setEditingParcel] = useState<StockRow | null>(null);
@@ -189,22 +191,25 @@ export default function DashboardPage() {
     };
   }, []);
 
-  async function handleVoid(id: string) {
-    if (!confirm("Void this sale? Stock will be restored.")) return;
+  async function executeVoid(id: string, editPassword: string) {
     setVoidingId(id);
     setActionMessage(null);
 
-    const res = await fetch(`/api/sales/${id}/void`, { method: "POST" });
-    const data = await res.json();
+    const res = await fetch(`/api/sales/${id}/void`, {
+      method: "POST",
+      headers: { "x-edit-password": editPassword },
+    });
+    const data = await res.json().catch(() => ({}));
 
     if (res.ok) {
       setActionMessage({ type: "success", text: "Sale voided, stock restored." });
       loadStock();
       loadSales();
     } else {
-      setActionMessage({ type: "error", text: data.error });
+      setActionMessage({ type: "error", text: data.error || "Failed to void sale." });
     }
     setVoidingId(null);
+    setVoidTarget(null);
   }
 
   const nowMs = lastUpdated ? lastUpdated.getTime() : 0;
@@ -885,7 +890,7 @@ export default function DashboardPage() {
                           {!sale.voided_at && (
                             <button
                               type="button"
-                              onClick={() => handleVoid(sale.sale_id)}
+                              onClick={() => setVoidTarget({ id: sale.sale_id, code: sale.sale_code })}
                               disabled={voidingId === sale.sale_id}
                               className="rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] font-medium text-danger hover:opacity-85 disabled:opacity-50"
                             >
@@ -977,6 +982,17 @@ export default function DashboardPage() {
         <DispatchSlipModal
           saleLines={slipSaleLines}
           onClose={() => setSlipSaleId(null)}
+        />
+      )}
+
+      {voidTarget && (
+        <EditPasswordGate
+          danger
+          title={`Void Sale ${voidTarget.code}`}
+          description="Voiding restores sold stock back to the original GR lot(s). Enter the edit password to confirm."
+          confirmLabel="Confirm Void"
+          onUnlocked={(pw) => executeVoid(voidTarget.id, pw)}
+          onClose={() => setVoidTarget(null)}
         />
       )}
     </main>

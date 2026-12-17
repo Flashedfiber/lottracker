@@ -35,6 +35,8 @@ export default function GrDetailDrawer({
 }) {
   const [showCloseBox, setShowCloseBox] = useState(defaultShowClose);
   const [closeReason, setCloseReason] = useState("SHORT CLOSE / WASTAGE");
+  const [closePassword, setClosePassword] = useState("");
+  const [showClosePass, setShowClosePass] = useState(false);
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
 
@@ -86,7 +88,10 @@ export default function GrDetailDrawer({
 
     const res = await fetch(`/api/parcels/${parcel.id}/close`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-edit-password": closePassword,
+      },
       body: JSON.stringify({ reason: closeReason }),
     });
     const data = await res.json().catch(() => ({}));
@@ -268,18 +273,42 @@ export default function GrDetailDrawer({
                 className="w-full border rounded-lg px-2.5 py-1.5 text-xs"
               />
             </div>
+            <div>
+              <label className="block font-medium mb-1">Edit Password</label>
+              <div className="relative">
+                <input
+                  type={showClosePass ? "text" : "password"}
+                  required
+                  value={closePassword}
+                  onChange={(e) => setClosePassword(e.target.value)}
+                  placeholder="Enter edit password"
+                  className="w-full border rounded-lg pl-2.5 pr-12 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowClosePass((v) => !v)}
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-medium text-muted hover:text-ink"
+                >
+                  {showClosePass ? "Hide" : "Show"}
+                </button>
+              </div>
+            </div>
             {closeError && <p className="text-danger">{closeError}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                onClick={() => setShowCloseBox(false)}
+                onClick={() => {
+                  setShowCloseBox(false);
+                  setClosePassword("");
+                  setCloseError(null);
+                }}
                 className="border rounded-lg px-2.5 py-1 hover:bg-soft"
               >
                 Cancel
               </button>
               <button
                 type="submit"
-                disabled={closing}
+                disabled={closing || !closePassword}
                 className="bg-accent text-accent-ink rounded-lg px-3 py-1 font-medium disabled:opacity-50"
               >
                 {closing ? "Closing..." : "Confirm Close"}

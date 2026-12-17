@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { SaleRow, toDateInputValue } from "@/lib/stock";
+import EditPasswordGate from "./EditPasswordGate";
 
 export default function EditSaleModal({
   saleLines,
@@ -15,6 +16,7 @@ export default function EditSaleModal({
   const header = saleLines[0];
   const isVoided = Boolean(header.voided_at);
 
+  const [editPassword, setEditPassword] = useState<string | null>(null);
   const [saleCode, setSaleCode] = useState(header.sale_code);
   const [outboundParty, setOutboundParty] = useState(header.outbound_party_name || "");
   const [outboundParties, setOutboundParties] = useState<string[]>([]);
@@ -53,6 +55,7 @@ export default function EditSaleModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!editPassword) return;
     setSaving(true);
     setError(null);
 
@@ -78,7 +81,10 @@ export default function EditSaleModal({
 
     const res = await fetch(`/api/sales/${header.sale_id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-edit-password": editPassword,
+      },
       body: JSON.stringify(payload),
     });
     const data = await res.json().catch(() => ({}));
@@ -86,10 +92,24 @@ export default function EditSaleModal({
     if (res.ok) {
       onSaved(`Sale ${saleCode.trim().toUpperCase()} updated.`);
       onClose();
+    } else if (res.status === 403) {
+      setEditPassword(null);
     } else {
       setError(data.error || "Failed to update sale.");
     }
     setSaving(false);
+  }
+
+  if (!editPassword) {
+    return (
+      <EditPasswordGate
+        title={`Unlock Edit — Sale ${header.sale_code}`}
+        description="Enter the edit password to modify this sale."
+        confirmLabel="Unlock Edit"
+        onUnlocked={(pw) => setEditPassword(pw)}
+        onClose={onClose}
+      />
+    );
   }
 
   const partyOptions =

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { StockRow, toDateInputValue } from "@/lib/stock";
+import EditPasswordGate from "./EditPasswordGate";
 
 type ItemOption = { name: string; default_unit: string | null };
 
@@ -14,6 +15,7 @@ export default function EditParcelModal({
   onClose: () => void;
   onSaved: (message: string) => void;
 }) {
+  const [editPassword, setEditPassword] = useState<string | null>(null);
   const [grNumber, setGrNumber] = useState(parcel.gr_number);
   const [itemDescription, setItemDescription] = useState(parcel.item_description);
   const [partyName, setPartyName] = useState(parcel.party_name || "");
@@ -54,12 +56,16 @@ export default function EditParcelModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!editPassword) return;
     setSaving(true);
     setError(null);
 
     const res = await fetch(`/api/parcels/${parcel.id}`, {
       method: "PATCH",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        "x-edit-password": editPassword,
+      },
       body: JSON.stringify({
         grNumber,
         itemDescription,
@@ -76,10 +82,24 @@ export default function EditParcelModal({
     if (res.ok) {
       onSaved(`Parcel ${grNumber.trim()} updated.`);
       onClose();
+    } else if (res.status === 403) {
+      setEditPassword(null);
     } else {
       setError(data.error || "Failed to update parcel.");
     }
     setSaving(false);
+  }
+
+  if (!editPassword) {
+    return (
+      <EditPasswordGate
+        title={`Unlock Edit — GR ${parcel.gr_number}`}
+        description="Enter the edit password to modify this parcel's details."
+        confirmLabel="Unlock Edit"
+        onUnlocked={(pw) => setEditPassword(pw)}
+        onClose={onClose}
+      />
+    );
   }
 
   const itemList = items.some((i) => i.name === itemDescription)
