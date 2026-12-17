@@ -1,0 +1,79 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+
+class CloseParcelError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  const body = await req.json().catch(() => ({}));
+  const rawReason = String(body.reason ?? "").trim();
+  const reason = rawReason || "SHORT CLOSE / WASTAGE";
+
+  if (reason.length > 150) {
+    return NextResponse.json({ error: "Reason is too long." }, { status: 400 });
+  }
+
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        { id: string; gr_number: string; quantity_in: string; quantity_sold: string; primary_unit: string | null }[]
+      >`
+        SELECT id, gr_number,
+               trim_scale(quantity_in)::text AS quantity_in,
+               trim_scale(quantity_sold)::text AS quantity_sold,
+               primary_unit
+        FROM parcels
+        WHERE id = ${id}
+        FOR UPDATE
+      `;
+      if (rows.length === 0) {
+        throw new CloseParcelError("Parcel not found.", 404);
+      }
+
+      const parcel = rows[0];
+      const inH = Math.round(Number(parcel.quantity_in) * 100);
+      const soldH = Math.round(Number(parcel.quantity_sold) * 100);
+      const remainingH = inH - soldH;
+
+      if (remainingH <= 0) {
+        throw new CloseParcelError(`GR "${parcel.gr_number}" is already sold out.`, 409);
+      }
+
+      const remainingStr = (remainingH / 100).toFixed(2);
+
+      const sale = await tx.$queryRaw<{ id: string; sale_code: string }[]>`
+        INSERT INTO sales (buyer_ref) VALUES (${reason}) RETURNING id, sale_code
+      `;
+
+      await tx.$executeRaw`
+        UPDATE parcels SET quantity_sold = quantity_in WHERE id = ${id}
+      `;
+
+      await tx.$executeRaw`
+        INSERT INTO outbound_entries (parcel_id, sale_id, quantity_sold)
+        VALUES (${id}, ${sale[0].id}, ${remainingStr}::numeric)
+      `;
+
+      return {
+        saleCode: sale[0].sale_code,
+        grNumber: parcel.gr_number,
+        closedQuantity: remainingH / 100,
+        primaryUnit: parcel.primary_unit,
+      };
+    });
+
+    return NextResponse.json({ success: true, ...result });
+  } catch (err: unknown) {
+    if (err instanceof CloseParcelError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error(err);
+    return NextResponse.json({ error: "Failed to short-close parcel." }, { status: 500 });
+  }
+}

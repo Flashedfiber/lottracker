@@ -2,6 +2,7 @@ import Link from "next/link";
 
 const cards = [
   { href: "/dashboard", title: "Dashboard", desc: "View current stock across all GR numbers" },
+  { href: "/analytics", title: "Analytics", desc: "Stock charts, aging, sell-through, and trends" },
   { href: "/inbound", title: "Inbound", desc: "Log a newly received parcel" },
   { href: "/outbound", title: "Outbound", desc: "Log a sale against an existing GR number" },
 ];
@@ -10,7 +11,7 @@ export default function Home() {
   return (
     <main className="max-w-2xl mx-auto p-6">
       <h1 className="text-2xl font-semibold mb-6">Lot Tracker</h1>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         {cards.map((c) => (
           <Link
             key={c.href}

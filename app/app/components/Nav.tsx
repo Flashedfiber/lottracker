@@ -6,9 +6,11 @@ import ThemeSwitcher from "./ThemeSwitcher";
 
 const links = [
   { href: "/dashboard", label: "Dashboard" },
+  { href: "/analytics", label: "Analytics" },
   { href: "/inbound", label: "Inbound" },
   { href: "/outbound", label: "Outbound" },
   { href: "/items", label: "Items" },
+  { href: "/parties", label: "Parties" },
 ];
 
 export default function Nav() {

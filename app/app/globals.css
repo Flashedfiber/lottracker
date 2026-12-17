@@ -30,3 +30,8 @@ body {
   :root { color-scheme: dark; }
   select option { background-color: #0a0a0a; color: #ededed; }
 }
+
+@media print {
+  nav { display: none !important; }
+  body { background: #ffffff !important; color: #000000 !important; }
+}

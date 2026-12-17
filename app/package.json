@@ -5,11 +5,13 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "start": "next start -p 3001",
+    "start": "next start -p 3011",
     "lint": "eslint"
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "next": "16.3.2",
     "pg": "^8.23.0",
     "prisma": "6.19.3",

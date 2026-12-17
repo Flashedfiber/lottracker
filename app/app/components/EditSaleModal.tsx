@@ -1,0 +1,193 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { SaleRow, toDateInputValue } from "@/lib/stock";
+
+export default function EditSaleModal({
+  saleLines,
+  onClose,
+  onSaved,
+}: {
+  saleLines: SaleRow[];
+  onClose: () => void;
+  onSaved: (message: string) => void;
+}) {
+  const header = saleLines[0];
+  const isVoided = Boolean(header.voided_at);
+
+  const [saleCode, setSaleCode] = useState(header.sale_code);
+  const [buyerRef, setBuyerRef] = useState(header.buyer_ref || "");
+  const [soldDate, setSoldDate] = useState(toDateInputValue(header.sold_date));
+  const [lineQtys, setLineQtys] = useState<Record<string, string>>(() =>
+    Object.fromEntries(saleLines.map((l) => [l.line_id, String(l.quantity_sold)]))
+  );
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    setError(null);
+
+    const payload: {
+      saleCode: string;
+      buyerRef: string;
+      soldDate: string;
+      lines?: { lineId: string; quantity: string }[];
+    } = {
+      saleCode,
+      buyerRef,
+      soldDate,
+    };
+
+    if (!isVoided) {
+      payload.lines = saleLines.map((l) => ({
+        lineId: l.line_id,
+        quantity: lineQtys[l.line_id] ?? String(l.quantity_sold),
+      }));
+    }
+
+    const res = await fetch(`/api/sales/${header.sale_id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+
+    if (res.ok) {
+      onSaved(`Sale ${saleCode.trim().toUpperCase()} updated.`);
+      onClose();
+    } else {
+      setError(data.error || "Failed to update sale.");
+    }
+    setSaving(false);
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4"
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border bg-page text-ink p-5 shadow-xl">
+        <div className="flex items-center justify-between mb-4">
+          <div>
+            <h2 className="text-lg font-semibold">Edit Sale {header.sale_code}</h2>
+            {isVoided && (
+              <p className="text-xs text-danger">Voided sale — line quantities are locked.</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-sm text-muted hover:text-ink px-2 py-1 rounded"
+            aria-label="Close"
+          >
+            ✕
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-3 text-sm">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-medium mb-1">Sale Code</label>
+              <input
+                type="text"
+                required
+                value={saleCode}
+                onChange={(e) => setSaleCode(e.target.value)}
+                className="w-full border rounded-lg px-3 py-1.5"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-medium mb-1">Sale Date</label>
+              <input
+                type="date"
+                required
+                value={soldDate}
+                onChange={(e) => setSoldDate(e.target.value)}
+                className="w-full border rounded-lg px-3 py-1.5"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium mb-1">Buyer / Invoice Ref</label>
+            <input
+              type="text"
+              required
+              value={buyerRef}
+              onChange={(e) => setBuyerRef(e.target.value)}
+              className="w-full border rounded-lg px-3 py-1.5"
+            />
+          </div>
+
+          <div className="pt-1">
+            <p className="text-xs font-medium mb-2">
+              Sale Items ({saleLines.length})
+            </p>
+            <div className="space-y-2">
+              {saleLines.map((line) => (
+                <div
+                  key={line.line_id}
+                  className="border rounded-lg p-2.5 flex items-center justify-between gap-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-xs font-medium truncate">{line.gr_number}</p>
+                    <p className="text-[11px] text-muted truncate">
+                      {line.item_description}
+                      {line.party_name ? ` · ${line.party_name}` : ""}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <input
+                      type="number"
+                      required
+                      min={0.01}
+                      step="0.01"
+                      disabled={isVoided}
+                      value={lineQtys[line.line_id] ?? ""}
+                      onChange={(e) =>
+                        setLineQtys((cur) => ({ ...cur, [line.line_id]: e.target.value }))
+                      }
+                      className="w-24 border rounded-lg px-2 py-1 text-xs text-right disabled:opacity-50"
+                    />
+                    <span className="text-[11px] text-subtle w-10">{line.primary_unit}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {error && <p className="text-xs text-danger">{error}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="border rounded-lg px-3 py-1.5 text-xs hover:bg-soft"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              disabled={saving}
+              className="bg-accent text-accent-ink rounded-lg px-4 py-1.5 text-xs font-medium disabled:opacity-50"
+            >
+              {saving ? "Saving..." : "Save Changes"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}
