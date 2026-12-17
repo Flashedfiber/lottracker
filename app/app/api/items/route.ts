@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
+import { getActorFromRequest } from "@/lib/session";
 
 type ItemRow = { name: string; default_unit: string | null };
 
@@ -38,6 +39,7 @@ export async function POST(req: NextRequest) {
       entityRef: inserted[0].name,
       summary: `Added preset item "${inserted[0].name}"${unit ? ` (default unit: ${unit})` : ""}`,
       details: { name: inserted[0].name, default_unit: unit },
+      actor: getActorFromRequest(req),
     });
 
     return inserted[0];

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
+import { getActorFromRequest } from "@/lib/session";
 
 const QTY = /^\d+(\.\d{1,2})?$/;
 
@@ -93,6 +94,7 @@ export async function POST(req: NextRequest) {
           unit_quantity: unitQuantity ? Number(unitQuantity) : null,
           received_date: recDate.toISOString(),
         },
+        actor: getActorFromRequest(req),
       });
 
       return created;

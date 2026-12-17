@@ -15,6 +15,8 @@ const ACTION_BADGE: Record<string, { label: string; color: string }> = {
   SALE_VOIDED: { label: "Voided", color: "#f43f5e" },
   ITEM_ADDED: { label: "New Item", color: "#06b6d4" },
   PARTY_ADDED: { label: "New Party", color: "#ec4899" },
+  USER_ADDED: { label: "New User", color: "#14b8a6" },
+  USER_UPDATED: { label: "User Edit", color: "#a855f7" },
 };
 
 function todayLocalDate(): string {
@@ -31,6 +33,7 @@ export default function LogsPage() {
   const [mode, setMode] = useState<"day" | "recent">("day");
   const [date, setDate] = useState<string>(() => todayLocalDate());
   const [actionFilter, setActionFilter] = useState<string>("ALL");
+  const [actorFilter, setActorFilter] = useState<string>("ALL");
   const [logs, setLogs] = useState<ChangeLogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingBackup, setSavingBackup] = useState(false);
@@ -82,9 +85,35 @@ export default function LogsPage() {
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [logs]);
 
+  const actorCounts = useMemo(() => {
+    const map = new Map<string, { label: string; count: number }>();
+    for (const l of logs) {
+      const key = l.actor_username || "__system__";
+      const label = l.actor_name
+        ? l.actor_username
+          ? `${l.actor_name} (@${l.actor_username})`
+          : l.actor_name
+        : l.actor_username
+          ? `@${l.actor_username}`
+          : "System";
+      const cur = map.get(key) ?? { label, count: 0 };
+      cur.count += 1;
+      map.set(key, cur);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[1].count - a[1].count);
+  }, [logs]);
+
   const filteredLogs = useMemo(
-    () => (actionFilter === "ALL" ? logs : logs.filter((l) => l.action === actionFilter)),
-    [logs, actionFilter]
+    () =>
+      logs.filter((l) => {
+        if (actionFilter !== "ALL" && l.action !== actionFilter) return false;
+        if (actorFilter !== "ALL") {
+          const key = l.actor_username || "__system__";
+          if (key !== actorFilter) return false;
+        }
+        return true;
+      }),
+    [logs, actionFilter, actorFilter]
   );
 
   async function handleSaveToBackup() {
@@ -211,9 +240,26 @@ export default function LogsPage() {
                 setMode("day");
                 setDate(e.target.value);
                 setActionFilter("ALL");
+                setActorFilter("ALL");
               }}
               className="border rounded-lg px-2.5 py-1.5"
             />
+
+            {actorCounts.length > 0 && (
+              <select
+                aria-label="Filter by person"
+                value={actorFilter}
+                onChange={(e) => setActorFilter(e.target.value)}
+                className="border rounded-lg px-2.5 py-1.5"
+              >
+                <option value="ALL">All people ({logs.length})</option>
+                {actorCounts.map(([key, info]) => (
+                  <option key={key} value={key}>
+                    {info.label} ({info.count})
+                  </option>
+                ))}
+              </select>
+            )}
           </div>
 
           <button
@@ -281,6 +327,15 @@ export default function LogsPage() {
                         style={{ backgroundColor: `${meta.color}22`, color: meta.color }}
                       >
                         {meta.label}
+                      </span>
+                      <span className="rounded-full bg-accent-soft text-accent px-2 py-0.5 text-[10px] font-semibold">
+                        {row.actor_name
+                          ? row.actor_username
+                            ? `${row.actor_name} (@${row.actor_username})`
+                            : row.actor_name
+                          : row.actor_username
+                            ? `@${row.actor_username}`
+                            : "System"}
                       </span>
                       {row.entity_ref && (
                         <span className="font-mono font-semibold text-ink">{row.entity_ref}</span>

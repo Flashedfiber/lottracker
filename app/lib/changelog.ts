@@ -11,9 +11,16 @@ export type ChangeAction =
   | "SALE_UPDATED"
   | "SALE_VOIDED"
   | "ITEM_ADDED"
-  | "PARTY_ADDED";
+  | "PARTY_ADDED"
+  | "USER_ADDED"
+  | "USER_UPDATED";
 
-export type ChangeEntityType = "parcel" | "sale" | "item" | "party";
+export type ChangeEntityType = "parcel" | "sale" | "item" | "party" | "user";
+
+export type ChangeActor = {
+  username: string;
+  name: string;
+};
 
 export type ChangeLogRow = {
   id: string;
@@ -24,6 +31,8 @@ export type ChangeLogRow = {
   entity_ref: string | null;
   summary: string;
   details: Record<string, unknown> | null;
+  actor_username: string | null;
+  actor_name: string | null;
 };
 
 type DbExecutor = PrismaClient | Prisma.TransactionClient;
@@ -37,18 +46,21 @@ export async function logChange(
     entityRef?: string | null;
     summary: string;
     details?: Record<string, unknown> | null;
+    actor?: ChangeActor | null;
   }
 ) {
   const detailsJson = entry.details ? JSON.stringify(entry.details) : null;
   await db.$executeRaw`
-    INSERT INTO change_logs (action, entity_type, entity_id, entity_ref, summary, details)
+    INSERT INTO change_logs (action, entity_type, entity_id, entity_ref, summary, details, actor_username, actor_name)
     VALUES (
       ${entry.action},
       ${entry.entityType},
       ${entry.entityId ?? null},
       ${entry.entityRef ?? null},
       ${entry.summary},
-      ${detailsJson}::jsonb
+      ${detailsJson}::jsonb,
+      ${entry.actor?.username ?? null},
+      ${entry.actor?.name ?? null}
     )
   `;
 }
@@ -67,6 +79,13 @@ function formatOffsetLabel(tzOffsetMinutes: number): string {
   const hh = String(Math.floor(abs / 60)).padStart(2, "0");
   const mm = String(abs % 60).padStart(2, "0");
   return `UTC${sign}${hh}:${mm}`;
+}
+
+function formatActorLabel(row: { actor_name: string | null; actor_username: string | null }): string {
+  if (row.actor_name && row.actor_username) return `${row.actor_name} (@${row.actor_username})`;
+  if (row.actor_username) return `@${row.actor_username}`;
+  if (row.actor_name) return row.actor_name;
+  return "System";
 }
 
 export function formatDailyLogText(
@@ -95,14 +114,23 @@ export function formatDailyLogText(
     return lines.join("\n");
   }
 
-  const counts = new Map<string, number>();
+  const actionCounts = new Map<string, number>();
+  const actorCounts = new Map<string, number>();
   for (const r of rows) {
-    counts.set(r.action, (counts.get(r.action) || 0) + 1);
+    actionCounts.set(r.action, (actionCounts.get(r.action) || 0) + 1);
+    const actor = formatActorLabel(r);
+    actorCounts.set(actor, (actorCounts.get(actor) || 0) + 1);
   }
 
   lines.push("Summary by Action:");
-  for (const [action, count] of Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+  for (const [action, count] of Array.from(actionCounts.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
     lines.push(`  - ${action.padEnd(22)} : ${count}`);
+  }
+
+  lines.push("");
+  lines.push("Summary by Person:");
+  for (const [person, count] of Array.from(actorCounts.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))) {
+    lines.push(`  - ${person.padEnd(22)} : ${count}`);
   }
 
   lines.push("");
@@ -117,8 +145,9 @@ export function formatDailyLogText(
 
   chronological.forEach((row, idx) => {
     const timeStr = formatTimeInOffset(row.created_at, tzOffsetMinutes);
+    const actorStr = formatActorLabel(row);
     const refPart = row.entity_ref ? ` | ${row.entity_ref}` : "";
-    lines.push(`[${idx + 1}] ${timeStr} | ${row.action} | ${row.entity_type}${refPart}`);
+    lines.push(`[${idx + 1}] ${timeStr} | ${row.action} | by ${actorStr} | ${row.entity_type}${refPart}`);
     lines.push(`    ${row.summary}`);
     lines.push("");
   });

@@ -1,9 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import ThemeSwitcher from "./ThemeSwitcher";
+
+type SessionInfo = {
+  uid: string;
+  username: string;
+  name: string;
+  exp: number;
+};
 
 type NavItem = {
   href: string;
@@ -125,6 +132,16 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
           </svg>
         ),
       },
+      {
+        href: "/users",
+        label: "Team Users",
+        icon: (
+          <svg {...iconProps}>
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+            <circle cx="12" cy="7" r="4" />
+          </svg>
+        ),
+      },
     ],
   },
 ];
@@ -133,7 +150,16 @@ function BrandLogo() {
   return (
     <Link href="/" className="flex items-center gap-2.5 group">
       <div className="w-8 h-8 rounded-lg bg-accent text-accent-ink flex items-center justify-center shadow-sm shrink-0">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+        <svg
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.1"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
           <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
           <path d="m3.3 7 8.7 5 8.7-5" />
           <path d="M12 22V12" />
@@ -206,15 +232,129 @@ function SidebarLinks({
   );
 }
 
+function formatRemaining(seconds: number): string {
+  if (seconds <= 0) return "Expired";
+  const mins = Math.ceil(seconds / 60);
+  if (mins >= 60) return "60m left";
+  return `${mins}m left`;
+}
+
+function UserFooterCard({
+  user,
+  remainingSec,
+  onLogout,
+  loggingOut,
+}: {
+  user: SessionInfo | null;
+  remainingSec: number | null;
+  onLogout: () => void;
+  loggingOut: boolean;
+}) {
+  if (!user) return null;
+  const initial = (user.name || user.username).charAt(0).toUpperCase();
+  const lowTime = remainingSec !== null && remainingSec <= 300;
+
+  return (
+    <div className="rounded-xl border bg-surface p-2.5 space-y-2">
+      <div className="flex items-center gap-2.5 min-w-0">
+        <div className="w-8 h-8 rounded-full bg-accent-soft text-accent font-semibold text-xs flex items-center justify-center shrink-0">
+          {initial}
+        </div>
+        <div className="min-w-0 flex-1 leading-tight">
+          <p className="text-xs font-semibold text-ink truncate">{user.name}</p>
+          <p className="text-[11px] font-mono text-subtle truncate">@{user.username}</p>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-line text-[11px]">
+        <span className={lowTime ? "text-warn font-medium" : "text-subtle"}>
+          {remainingSec !== null ? `Auto-logout · ${formatRemaining(remainingSec)}` : "1h session"}
+        </span>
+        <button
+          type="button"
+          onClick={onLogout}
+          disabled={loggingOut}
+          className="font-medium text-danger hover:underline disabled:opacity-50"
+        >
+          {loggingOut ? "..." : "Logout"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function Nav() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [user, setUser] = useState<SessionInfo | null>(null);
+  const [remainingSec, setRemainingSec] = useState<number | null>(null);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const isLoginPage = pathname === "/login";
+
+  const performLogout = useCallback(async (expired = false) => {
+    setLoggingOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {}
+    const target = expired ? "/login?expired=1" : "/login?loggedOut=1";
+    window.location.assign(target);
+  }, []);
+
+  // Load current session user on navigation.
+  useEffect(() => {
+    if (isLoginPage) return;
+    let active = true;
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data) return;
+        if (!data.authenticated) {
+          performLogout(Boolean(data.expired));
+          return;
+        }
+        setUser(data.user);
+        setRemainingSec(Math.max(0, data.user.exp - Math.floor(Date.now() / 1000)));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isLoginPage, pathname, performLogout]);
+
+  // Enforce 1-hour auto-logout timer on the client (even while Dashboard polls).
+  useEffect(() => {
+    if (isLoginPage || !user) return;
+
+    const checkExpiry = () => {
+      const left = user.exp - Math.floor(Date.now() / 1000);
+      setRemainingSec(Math.max(0, left));
+      if (left <= 0) {
+        performLogout(true);
+      }
+    };
+
+    const interval = setInterval(checkExpiry, 15_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") checkExpiry();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [isLoginPage, user, performLogout]);
+
+  if (isLoginPage) {
+    return null;
+  }
 
   return (
     <>
       {/* Mobile / tablet top header */}
       <header className="lg:hidden sticky top-0 z-30 border-b bg-nav backdrop-blur-md">
-        <div className="px-4 h-14 flex items-center justify-between gap-3">
+        <div className="px-4 h-14 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -228,7 +368,18 @@ export default function Nav() {
             </button>
             <BrandLogo />
           </div>
-          <ThemeSwitcher />
+          <div className="flex items-center gap-2">
+            {user && (
+              <button
+                type="button"
+                onClick={() => performLogout(false)}
+                className="rounded-lg border px-2.5 py-1.5 text-xs font-medium text-danger hover:bg-danger-soft"
+              >
+                Logout
+              </button>
+            )}
+            <ThemeSwitcher />
+          </div>
         </div>
       </header>
 
@@ -253,7 +404,13 @@ export default function Nav() {
               </button>
             </div>
             <SidebarLinks pathname={pathname} onNavigate={() => setMobileOpen(false)} />
-            <div className="p-3 border-t">
+            <div className="p-3 border-t space-y-2.5">
+              <UserFooterCard
+                user={user}
+                remainingSec={remainingSec}
+                onLogout={() => performLogout(false)}
+                loggingOut={loggingOut}
+              />
               <ThemeSwitcher fullWidth />
             </div>
           </aside>
@@ -266,11 +423,14 @@ export default function Nav() {
           <BrandLogo />
         </div>
         <SidebarLinks pathname={pathname} />
-        <div className="p-3 border-t space-y-2">
+        <div className="p-3 border-t space-y-2.5">
+          <UserFooterCard
+            user={user}
+            remainingSec={remainingSec}
+            onLogout={() => performLogout(false)}
+            loggingOut={loggingOut}
+          />
           <ThemeSwitcher fullWidth />
-          <p className="px-1 text-[11px] text-subtle">
-            Live sync · Auto-logged daily
-          </p>
         </div>
       </aside>
     </>

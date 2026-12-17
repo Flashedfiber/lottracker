@@ -274,6 +274,11 @@ export default function Home() {
                   <span className="font-mono text-[11px] rounded bg-soft px-1.5 py-0.5 text-muted mr-2">
                     {log.action}
                   </span>
+                  {(log.actor_name || log.actor_username) && (
+                    <span className="rounded-full bg-accent-soft text-accent px-2 py-0.5 text-[10px] font-semibold mr-2">
+                      {log.actor_name || `@${log.actor_username}`}
+                    </span>
+                  )}
                   <span className="text-ink">{log.summary}</span>
                 </div>
                 <span className="text-[11px] text-subtle tabular-nums shrink-0">

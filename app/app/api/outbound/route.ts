@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
+import { getActorFromRequest } from "@/lib/session";
 
 class LineError extends Error {
   status: number;
@@ -117,6 +118,7 @@ export async function POST(req: NextRequest) {
           sold_date: soldDateVal.toISOString(),
           lines: loggedLines,
         },
+        actor: getActorFromRequest(req),
       });
 
       return { saleCode: sale[0].sale_code, lines: lines.length };

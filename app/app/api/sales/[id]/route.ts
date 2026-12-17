@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
 import { verifyEditRequest } from "@/lib/edit-auth";
+import { getActorFromRequest } from "@/lib/session";
 
 const QTY = /^\d+(\.\d{1,2})?$/;
 
@@ -240,6 +241,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           },
           line_changes: lineChangesDetail,
         },
+        actor: getActorFromRequest(req),
       });
     });
 
