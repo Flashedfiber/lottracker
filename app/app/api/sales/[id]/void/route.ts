@@ -26,11 +26,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     });
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    if (err.message === "NOT_FOUND") {
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : "";
+    if (message === "NOT_FOUND") {
       return NextResponse.json({ error: "Sale not found." }, { status: 404 });
     }
-    if (err.message === "ALREADY_VOIDED") {
+    if (message === "ALREADY_VOIDED") {
       return NextResponse.json({ error: "This sale is already voided." }, { status: 409 });
     }
     console.error(err);

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useSyncExternalStore } from "react";
 
 const THEMES = [
   { id: "dark", label: "Dark" },
@@ -10,22 +10,38 @@ const THEMES = [
   { id: "sand", label: "Sand" },
 ];
 
-export default function ThemeSwitcher() {
-  const [theme, setTheme] = useState("dark");
+const listeners = new Set<() => void>();
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("lt-theme");
-      if (saved && THEMES.some((t) => t.id === saved)) setTheme(saved);
-    } catch {}
-  }, []);
+function subscribe(callback: () => void) {
+  listeners.add(callback);
+  window.addEventListener("storage", callback);
+  return () => {
+    listeners.delete(callback);
+    window.removeEventListener("storage", callback);
+  };
+}
+
+function getSnapshot(): string {
+  try {
+    const saved = localStorage.getItem("lt-theme");
+    if (saved && THEMES.some((t) => t.id === saved)) return saved;
+  } catch {}
+  return "dark";
+}
+
+function getServerSnapshot(): string {
+  return "dark";
+}
+
+export default function ThemeSwitcher() {
+  const theme = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   function change(id: string) {
-    setTheme(id);
     document.documentElement.setAttribute("data-theme", id);
     try {
       localStorage.setItem("lt-theme", id);
     } catch {}
+    listeners.forEach((cb) => cb());
   }
 
   return (

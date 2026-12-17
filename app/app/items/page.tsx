@@ -17,7 +17,16 @@ export default function ItemsPage() {
   }
 
   useEffect(() => {
-    load();
+    let active = true;
+    fetch("/api/items")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: Item[]) => {
+        if (active) setItems(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   async function handleSubmit(e: React.FormEvent) {
