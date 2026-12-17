@@ -86,7 +86,6 @@ export default function AnalyticsPage() {
 
   const activeUnitStock = useMemo(() => unitStock.filter((s) => s.is_active), [unitStock]);
 
-  // Date-range filtered stock & sales for the Inbound vs Outbound Flow section.
   const flowStock = useMemo(() => {
     if (!dateFrom && !dateTo) return stock;
     return stock.filter((s) => {
@@ -191,41 +190,56 @@ export default function AnalyticsPage() {
   );
 
   return (
-    <main className="max-w-5xl mx-auto p-6 space-y-5">
+    <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
       <div className={slipSaleLines.length > 0 ? "print:hidden space-y-5" : "space-y-5"}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h1 className="text-2xl font-semibold">Inventory Analytics</h1>
-            <p className="text-xs text-muted">
-              Stock breakdown, inbound vs. outbound velocity, aging, sell-through, and remnant lots.
+            <h1 className="text-2xl font-semibold tracking-tight">Inventory Analytics</h1>
+            <p className="text-xs text-muted mt-0.5">
+              Stock distribution, inbound vs. outbound velocity, aging brackets, sell-through, and remnant lots.
             </p>
           </div>
-          <div className="flex items-center gap-3 text-xs text-muted">
-            {lastUpdated && <span>Updated {lastUpdated.toLocaleTimeString()}</span>}
+          <div className="flex items-center gap-2 text-xs">
+            {lastUpdated && (
+              <span className="text-subtle">Updated {lastUpdated.toLocaleTimeString()}</span>
+            )}
             <button
               type="button"
               onClick={() => loadAll()}
-              className="border rounded-lg px-2.5 py-1 hover:bg-soft text-ink"
+              className="rounded-lg border bg-surface px-3 py-1.5 font-medium hover:bg-soft transition-colors"
             >
               Refresh
             </button>
+            <Link
+              href="/dashboard"
+              className="rounded-lg border bg-surface px-3 py-1.5 font-medium text-accent hover:bg-soft transition-colors"
+            >
+              Dashboard →
+            </Link>
           </div>
         </div>
 
-        {statusMsg && <p className="text-sm text-ok">{statusMsg}</p>}
+        {statusMsg && (
+          <div className="rounded-xl border border-ok/30 bg-ok-soft px-4 py-2.5 text-sm text-ok flex items-center justify-between">
+            <span>{statusMsg}</span>
+            <button type="button" onClick={() => setStatusMsg(null)} className="text-xs">
+              ✕
+            </button>
+          </div>
+        )}
 
-        {/* Controls bar */}
-        <div className="flex flex-wrap items-center gap-3 text-xs border-b border-line pb-3">
+        {/* Controls Bar */}
+        <div className="rounded-xl border bg-surface p-3 flex flex-wrap items-center gap-4 text-xs">
           {units.length > 0 && (
-            <div className="flex items-center gap-1.5">
-              <span className="text-muted">Unit</span>
-              <div className="inline-flex rounded-lg border overflow-hidden">
+            <div className="flex items-center gap-2">
+              <span className="text-subtle font-medium uppercase tracking-wider text-[10px]">Unit</span>
+              <div className="inline-flex rounded-lg border overflow-hidden bg-input">
                 {units.map((u) => (
                   <button
                     key={u}
                     type="button"
                     onClick={() => setSelectedUnit(u)}
-                    className={`px-2.5 py-1 capitalize transition-colors ${
+                    className={`px-3 py-1.5 capitalize transition-colors ${
                       unit === u ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
                     }`}
                   >
@@ -236,33 +250,33 @@ export default function AnalyticsPage() {
             </div>
           )}
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-muted">Group by</span>
-            <div className="inline-flex rounded-lg border overflow-hidden">
+          <div className="flex items-center gap-2">
+            <span className="text-subtle font-medium uppercase tracking-wider text-[10px]">Group</span>
+            <div className="inline-flex rounded-lg border overflow-hidden bg-input">
               {(["item", "party"] as const).map((g) => (
                 <button
                   key={g}
                   type="button"
                   onClick={() => setGroupBy(g)}
-                  className={`px-2.5 py-1 capitalize transition-colors ${
+                  className={`px-3 py-1.5 capitalize transition-colors ${
                     groupBy === g ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
                   }`}
                 >
-                  {g}
+                  {g === "party" ? "Supplier" : "Item"}
                 </button>
               ))}
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <span className="text-muted">Remnant ≤</span>
-            <div className="inline-flex rounded-lg border overflow-hidden">
+          <div className="flex items-center gap-2">
+            <span className="text-subtle font-medium uppercase tracking-wider text-[10px]">Remnant ≤</span>
+            <div className="inline-flex rounded-lg border overflow-hidden bg-input">
               {REMNANT_THRESHOLDS.map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setRemnantThreshold(t)}
-                  className={`px-2 py-1 transition-colors ${
+                  className={`px-2.5 py-1.5 transition-colors ${
                     remnantThreshold === t ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
                   }`}
                 >
@@ -271,56 +285,56 @@ export default function AnalyticsPage() {
               ))}
             </div>
           </div>
-
-          <Link href="/dashboard" className="ml-auto text-muted hover:text-ink underline">
-            Back to Dashboard →
-          </Link>
         </div>
 
         {loading ? (
-          <p className="text-sm text-muted py-12 text-center">Loading inventory analytics...</p>
+          <div className="rounded-xl border bg-surface py-16 text-center text-sm text-muted">
+            Loading inventory analytics...
+          </div>
         ) : stock.length === 0 ? (
-          <p className="text-sm text-muted py-12 text-center">No parcels logged yet.</p>
+          <div className="rounded-xl border bg-surface py-16 text-center text-sm text-muted">
+            No parcels logged yet.
+          </div>
         ) : (
           <>
             {/* KPI strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-              <div className="p-3 border rounded-xl bg-panel text-panel-ink">
-                <p className="text-xs text-subtle">Present Stock ({unit})</p>
-                <p className="text-xl font-semibold tabular-nums mt-0.5">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+              <div className="rounded-xl border bg-surface p-4">
+                <p className="text-xs font-medium text-muted">Present Stock ({unit})</p>
+                <p className="text-2xl font-semibold tabular-nums mt-1">
                   {formatHundredths(kpis.totalRemH)}
                 </p>
-                <p className="text-xs text-subtle mt-0.5">
+                <p className="text-xs text-subtle mt-1">
                   {activeUnitStock.length} active of {unitStock.length} GRs
                 </p>
               </div>
 
-              <div className="p-3 border rounded-xl bg-panel text-panel-ink">
-                <p className="text-xs text-subtle">All-Time Sell-Through</p>
-                <p className="text-xl font-semibold tabular-nums mt-0.5">
+              <div className="rounded-xl border bg-surface p-4">
+                <p className="text-xs font-medium text-muted">All-Time Sell-Through</p>
+                <p className="text-2xl font-semibold tabular-nums mt-1 text-ok">
                   {kpis.sellThroughPct.toFixed(1)}%
                 </p>
-                <p className="text-xs text-subtle mt-0.5 tabular-nums">
+                <p className="text-xs text-subtle mt-1 tabular-nums">
                   {formatHundredths(kpis.totalSoldH)} / {formatHundredths(kpis.totalInH)} {unit}
                 </p>
               </div>
 
-              <div className="p-3 border rounded-xl bg-panel text-panel-ink">
-                <p className="text-xs text-subtle">Aging Stock (60d+)</p>
-                <p className="text-xl font-semibold tabular-nums mt-0.5">
+              <div className="rounded-xl border bg-surface p-4">
+                <p className="text-xs font-medium text-muted">Aging Stock (60d+)</p>
+                <p className="text-2xl font-semibold tabular-nums mt-1 text-warn">
                   {kpis.aging60Grs} <span className="text-sm font-normal text-subtle">GRs</span>
                 </p>
-                <p className="text-xs text-subtle mt-0.5 tabular-nums">
-                  {formatHundredths(kpis.aging60H)} {unit} ({kpis.aging90Grs} over 90d)
+                <p className="text-xs text-subtle mt-1 tabular-nums">
+                  {formatHundredths(kpis.aging60H)} {unit} · {kpis.aging90Grs} over 90d
                 </p>
               </div>
 
-              <div className="p-3 border rounded-xl bg-panel text-panel-ink">
-                <p className="text-xs text-subtle">Remnant Lots (≤{remnantThreshold})</p>
-                <p className="text-xl font-semibold tabular-nums mt-0.5">
+              <div className="rounded-xl border bg-surface p-4">
+                <p className="text-xs font-medium text-muted">Remnant Lots (≤{remnantThreshold})</p>
+                <p className="text-2xl font-semibold tabular-nums mt-1">
                   {kpis.remnants.length} <span className="text-sm font-normal text-subtle">GRs</span>
                 </p>
-                <p className="text-xs text-subtle mt-0.5 tabular-nums">
+                <p className="text-xs text-subtle mt-1 tabular-nums">
                   {formatHundredths(kpis.remnantH)} {unit} total
                 </p>
               </div>
@@ -335,37 +349,27 @@ export default function AnalyticsPage() {
               onUnitChange={setSelectedUnit}
             />
 
-            {/* Date range + Sales Export bar for Flow Trend */}
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+            {/* Date range + Sales Export bar */}
+            <div className="rounded-xl border bg-surface p-3 flex flex-wrap items-center justify-between gap-2.5 text-xs text-muted">
               <div className="flex flex-wrap items-center gap-2">
-                <span>Flow Range:</span>
-                <div className="inline-flex rounded-lg border overflow-hidden">
+                <span className="text-subtle font-medium uppercase tracking-wider text-[10px]">
+                  Flow Range
+                </span>
+                <div className="inline-flex rounded-lg border overflow-hidden bg-input">
                   <button
                     type="button"
                     onClick={() => applyQuickRange(null)}
-                    className={`px-2 py-1 ${!dateFrom && !dateTo ? "bg-pill text-pill-ink font-medium" : "hover:bg-soft"}`}
+                    className={`px-2.5 py-1 ${!dateFrom && !dateTo ? "bg-pill text-pill-ink font-medium" : "hover:bg-soft"}`}
                   >
                     All
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => applyQuickRange(30)}
-                    className="px-2 py-1 hover:bg-soft"
-                  >
+                  <button type="button" onClick={() => applyQuickRange(30)} className="px-2.5 py-1 hover:bg-soft">
                     30d
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => applyQuickRange(60)}
-                    className="px-2 py-1 hover:bg-soft"
-                  >
+                  <button type="button" onClick={() => applyQuickRange(60)} className="px-2.5 py-1 hover:bg-soft">
                     60d
                   </button>
-                  <button
-                    type="button"
-                    onClick={() => applyQuickRange(90)}
-                    className="px-2 py-1 hover:bg-soft"
-                  >
+                  <button type="button" onClick={() => applyQuickRange(90)} className="px-2.5 py-1 hover:bg-soft">
                     90d
                   </button>
                 </div>
@@ -374,7 +378,7 @@ export default function AnalyticsPage() {
                   aria-label="Flow from date"
                   value={dateFrom}
                   onChange={(e) => setDateFrom(e.target.value)}
-                  className="border rounded-lg px-2 py-1 text-ink bg-transparent"
+                  className="border rounded-lg px-2 py-1 text-ink"
                 />
                 <span>to</span>
                 <input
@@ -382,20 +386,20 @@ export default function AnalyticsPage() {
                   aria-label="Flow to date"
                   value={dateTo}
                   onChange={(e) => setDateTo(e.target.value)}
-                  className="border rounded-lg px-2 py-1 text-ink bg-transparent"
+                  className="border rounded-lg px-2 py-1 text-ink"
                 />
               </div>
 
               <div className="flex items-center gap-2">
                 <a
                   href={`/api/sales/export?${exportQuery}`}
-                  className="border rounded-lg px-2.5 py-1 text-ink font-medium hover:bg-soft"
+                  className="rounded-lg border px-3 py-1.5 text-ink font-medium hover:bg-soft"
                 >
                   Sales CSV
                 </a>
                 <a
                   href={`/api/sales/export/pdf?${exportQuery}`}
-                  className="border rounded-lg px-2.5 py-1 text-ink font-medium hover:bg-soft"
+                  className="rounded-lg bg-accent text-accent-ink px-3 py-1.5 font-medium hover:opacity-90"
                 >
                   Sales PDF
                 </a>
@@ -427,68 +431,68 @@ export default function AnalyticsPage() {
             <SellThroughSection stock={stock} unit={unit} groupBy={groupBy} />
 
             {/* Remnants Table */}
-            <section className="border rounded-xl p-4">
-              <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+            <section className="rounded-xl border bg-surface overflow-hidden">
+              <div className="px-4 py-3 border-b flex flex-wrap items-baseline justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold">
                     Remnant Lots ≤ {remnantThreshold} {unit}{" "}
-                    <span className="text-xs font-normal text-muted">({kpis.remnants.length})</span>
+                    <span className="text-xs font-normal text-subtle">({kpis.remnants.length})</span>
                   </h3>
-                  <p className="text-xs text-muted">
+                  <p className="text-xs text-muted mt-0.5">
                     Active GRs with small leftover quantities — click Close to write off wastage (reversible via Void).
                   </p>
                 </div>
               </div>
 
               {kpis.remnants.length === 0 ? (
-                <p className="text-xs text-muted py-3">
+                <p className="text-xs text-muted px-4 py-8 text-center">
                   No active GRs with ≤ {remnantThreshold} {unit} remaining.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs border-collapse">
                     <thead>
-                      <tr className="border-b text-left text-muted">
-                        <th className="py-1.5 pr-3">GR Number</th>
-                        <th className="py-1.5 pr-3">Item</th>
-                        <th className="py-1.5 pr-3">Party</th>
-                        <th className="py-1.5 pr-3">Age</th>
-                        <th className="py-1.5 pr-3 text-right">In</th>
-                        <th className="py-1.5 pr-3 text-right">Remaining</th>
-                        <th className="py-1.5" />
+                      <tr className="border-b bg-soft/45 text-left text-[11px] uppercase tracking-wider text-subtle">
+                        <th className="py-2.5 pl-4 pr-3 font-medium">GR Number</th>
+                        <th className="py-2.5 pr-3 font-medium">Item</th>
+                        <th className="py-2.5 pr-3 font-medium">Supplier</th>
+                        <th className="py-2.5 pr-3 font-medium">Age</th>
+                        <th className="py-2.5 pr-3 text-right font-medium">In</th>
+                        <th className="py-2.5 pr-3 text-right font-medium">Remaining</th>
+                        <th className="py-2.5 pr-4 text-right font-medium">Actions</th>
                       </tr>
                     </thead>
-                    <tbody>
+                    <tbody className="divide-y divide-line">
                       {kpis.remnants.map((r) => (
-                        <tr key={r.id} className="border-b border-line">
-                          <td className="py-1.5 pr-3 font-medium whitespace-nowrap">
+                        <tr key={r.id} className="hover:bg-surface-hover transition-colors">
+                          <td className="py-2.5 pl-4 pr-3 whitespace-nowrap">
                             <button
                               type="button"
                               onClick={() => setDrawerState({ id: r.id, openClose: false })}
-                              className="hover:underline text-left font-medium"
+                              className="font-mono font-semibold text-accent hover:underline text-left"
                             >
                               {r.gr_number}
                             </button>
                           </td>
-                          <td className="py-1.5 pr-3">{r.item_description}</td>
-                          <td className="py-1.5 pr-3">{r.party_name || "—"}</td>
-                          <td className="py-1.5 pr-3 whitespace-nowrap text-muted">{r.ageDays}d</td>
-                          <td className="py-1.5 pr-3 text-right tabular-nums text-muted whitespace-nowrap">
+                          <td className="py-2.5 pr-3 font-medium">{r.item_description}</td>
+                          <td className="py-2.5 pr-3 text-muted">{r.party_name || "—"}</td>
+                          <td className="py-2.5 pr-3 whitespace-nowrap text-muted">{r.ageDays}d</td>
+                          <td className="py-2.5 pr-3 text-right tabular-nums text-muted whitespace-nowrap">
                             {formatNumber(r.quantity_in)} {r.primary_unit}
                           </td>
-                          <td className="py-1.5 pr-3 text-right tabular-nums font-medium whitespace-nowrap">
+                          <td className="py-2.5 pr-3 text-right tabular-nums font-semibold whitespace-nowrap">
                             {formatNumber(r.quantity_remaining)}{" "}
                             <span className="text-subtle font-normal">{r.primary_unit}</span>
                           </td>
-                          <td className="py-1.5 text-right whitespace-nowrap">
-                            <span className="inline-flex items-center gap-2.5">
+                          <td className="py-2.5 pr-4 text-right whitespace-nowrap">
+                            <span className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
                                 onClick={() => {
                                   setStatusMsg(null);
                                   setDrawerState({ id: r.id, openClose: true });
                                 }}
-                                className="text-xs text-danger hover:underline font-medium"
+                                className="rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] font-medium text-danger hover:opacity-85"
                               >
                                 Close
                               </button>
@@ -498,7 +502,7 @@ export default function AnalyticsPage() {
                                   setStatusMsg(null);
                                   setEditingParcel(r);
                                 }}
-                                className="text-xs text-muted hover:text-ink underline"
+                                className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
                               >
                                 Edit
                               </button>

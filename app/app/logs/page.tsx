@@ -106,20 +106,23 @@ export default function LogsPage() {
   }
 
   return (
-    <main className="max-w-4xl mx-auto p-6 space-y-5">
+    <main className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold">Daily Change Log</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Daily Change Log</h1>
           <p className="text-xs text-muted mt-0.5">
-            Tracks every inbound parcel, sale, edit, void, short-close, item, and party added. Auto-exported to{" "}
-            <code className="text-ink">backups/daily-logs/changes_YYYY-MM-DD.txt</code> every night at 12:00 AM.
+            Full audit trail of every stock change. Auto-exported to{" "}
+            <code className="font-mono text-ink bg-soft px-1.5 py-0.5 rounded">
+              backups/daily-logs/changes_YYYY-MM-DD.txt
+            </code>{" "}
+            daily at 12:00 AM.
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <a
             href={`/api/logs/export?date=${encodeURIComponent(date)}&tz=${tzOffset}`}
-            className="border rounded-lg px-3 py-1.5 font-medium hover:bg-soft transition-colors"
+            className="rounded-lg border bg-surface px-3 py-2 font-medium hover:bg-soft transition-colors"
           >
             Download .txt
           </a>
@@ -127,7 +130,7 @@ export default function LogsPage() {
             type="button"
             onClick={handleSaveToBackup}
             disabled={savingBackup}
-            className="bg-accent text-accent-ink rounded-lg px-3 py-1.5 font-medium disabled:opacity-50"
+            className="rounded-lg bg-accent text-accent-ink px-3.5 py-2 font-medium hover:opacity-90 disabled:opacity-50"
           >
             {savingBackup ? "Saving..." : "Save to Backup Folder"}
           </button>
@@ -135,166 +138,180 @@ export default function LogsPage() {
       </div>
 
       {banner && (
-        <p className={`text-sm ${banner.type === "success" ? "text-ok" : "text-danger"}`}>
-          {banner.text}
-        </p>
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between ${
+            banner.type === "success"
+              ? "bg-ok-soft border-ok/30 text-ok"
+              : "bg-danger-soft border-danger/30 text-danger"
+          }`}
+        >
+          <span>{banner.text}</span>
+          <button type="button" onClick={() => setBanner(null)} className="text-xs">
+            ✕
+          </button>
+        </div>
       )}
 
-      {/* Filter controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3 text-xs border-b border-line pb-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border overflow-hidden">
-            <button
-              type="button"
-              onClick={() => {
-                setMode("day");
-                setDate(todayLocalDate());
-                setActionFilter("ALL");
-              }}
-              className={`px-2.5 py-1 ${
-                mode === "day" && date === todayLocalDate()
-                  ? "bg-pill text-pill-ink font-medium"
-                  : "text-muted hover:bg-soft"
-              }`}
-            >
-              Today
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("day");
-                setDate(offsetLocalDate(-1));
-                setActionFilter("ALL");
-              }}
-              className={`px-2.5 py-1 ${
-                mode === "day" && date === offsetLocalDate(-1)
-                  ? "bg-pill text-pill-ink font-medium"
-                  : "text-muted hover:bg-soft"
-              }`}
-            >
-              Yesterday
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode("recent");
-                setActionFilter("ALL");
-              }}
-              className={`px-2.5 py-1 ${
-                mode === "recent" ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
-              }`}
-            >
-              All Recent
-            </button>
-          </div>
-
-          <input
-            type="date"
-            aria-label="Log date"
-            value={date}
-            onChange={(e) => {
-              setMode("day");
-              setDate(e.target.value);
-              setActionFilter("ALL");
-            }}
-            className="border rounded-lg px-2 py-1 bg-transparent"
-          />
-        </div>
-
-        <button
-          type="button"
-          onClick={() => fetchLogs()}
-          className="border rounded-lg px-2.5 py-1 hover:bg-soft"
-        >
-          Refresh
-        </button>
-      </div>
-
-      {/* Action filter chips */}
-      {actionCounts.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <button
-            type="button"
-            onClick={() => setActionFilter("ALL")}
-            className={`rounded-lg border px-2.5 py-1 ${
-              actionFilter === "ALL" ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
-            }`}
-          >
-            All ({logs.length})
-          </button>
-          {actionCounts.map(([action, count]) => {
-            const meta = ACTION_BADGE[action] ?? { label: action, color: "#64748b" };
-            return (
+      {/* Filter toolbar */}
+      <div className="rounded-xl border bg-surface p-3 space-y-3 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border overflow-hidden bg-input">
               <button
-                key={action}
                 type="button"
-                onClick={() => setActionFilter((cur) => (cur === action ? "ALL" : action))}
-                className={`rounded-lg border px-2.5 py-1 inline-flex items-center gap-1.5 ${
-                  actionFilter === action
+                onClick={() => {
+                  setMode("day");
+                  setDate(todayLocalDate());
+                  setActionFilter("ALL");
+                }}
+                className={`px-3 py-1.5 ${
+                  mode === "day" && date === todayLocalDate()
                     ? "bg-pill text-pill-ink font-medium"
                     : "text-muted hover:bg-soft"
                 }`}
               >
-                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.color }} />
-                {meta.label} ({count})
+                Today
               </button>
-            );
-          })}
-        </div>
-      )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("day");
+                  setDate(offsetLocalDate(-1));
+                  setActionFilter("ALL");
+                }}
+                className={`px-3 py-1.5 ${
+                  mode === "day" && date === offsetLocalDate(-1)
+                    ? "bg-pill text-pill-ink font-medium"
+                    : "text-muted hover:bg-soft"
+                }`}
+              >
+                Yesterday
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode("recent");
+                  setActionFilter("ALL");
+                }}
+                className={`px-3 py-1.5 ${
+                  mode === "recent" ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
+                }`}
+              >
+                All Recent
+              </button>
+            </div>
 
-      {/* Timeline list */}
-      {loading ? (
-        <p className="text-sm text-muted py-10 text-center">Loading activity log...</p>
-      ) : filteredLogs.length === 0 ? (
-        <div className="border rounded-xl p-8 text-center text-sm text-muted">
-          No changes recorded {mode === "day" ? `on ${date}` : "yet"}.
+            <input
+              type="date"
+              aria-label="Log date"
+              value={date}
+              onChange={(e) => {
+                setMode("day");
+                setDate(e.target.value);
+                setActionFilter("ALL");
+              }}
+              className="border rounded-lg px-2.5 py-1.5"
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={() => fetchLogs()}
+            className="rounded-lg border px-3 py-1.5 font-medium hover:bg-soft"
+          >
+            Refresh
+          </button>
         </div>
-      ) : (
-        <div className="space-y-2">
-          {filteredLogs.map((row) => {
-            const meta = ACTION_BADGE[row.action] ?? { label: row.action, color: "#64748b" };
-            const isOpen = expandedId === row.id;
-            const dt = new Date(row.created_at);
-            return (
-              <div key={row.id} className="border rounded-xl p-3 text-xs">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span
-                      className="rounded px-2 py-0.5 text-[11px] font-medium"
-                      style={{ backgroundColor: `${meta.color}22`, color: meta.color }}
-                    >
-                      {meta.label}
-                    </span>
-                    {row.entity_ref && <span className="font-semibold">{row.entity_ref}</span>}
-                    <span className="text-muted capitalize">({row.entity_type})</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-muted">
-                    <span className="tabular-nums">
-                      {mode === "recent" ? dt.toLocaleString() : dt.toLocaleTimeString()}
-                    </span>
-                    {row.details && (
-                      <button
-                        type="button"
-                        onClick={() => setExpandedId((cur) => (cur === row.id ? null : row.id))}
-                        className="underline hover:text-ink"
+
+        {actionCounts.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-line">
+            <button
+              type="button"
+              onClick={() => setActionFilter("ALL")}
+              className={`rounded-full border px-2.5 py-1 ${
+                actionFilter === "ALL" ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
+              }`}
+            >
+              All ({logs.length})
+            </button>
+            {actionCounts.map(([action, count]) => {
+              const meta = ACTION_BADGE[action] ?? { label: action, color: "#64748b" };
+              return (
+                <button
+                  key={action}
+                  type="button"
+                  onClick={() => setActionFilter((cur) => (cur === action ? "ALL" : action))}
+                  className={`rounded-full border px-2.5 py-1 inline-flex items-center gap-1.5 ${
+                    actionFilter === action
+                      ? "bg-pill text-pill-ink font-medium"
+                      : "text-muted hover:bg-soft"
+                  }`}
+                >
+                  <span className="w-2 h-2 rounded-full" style={{ backgroundColor: meta.color }} />
+                  {meta.label} ({count})
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Activity Feed */}
+      <section className="rounded-xl border bg-surface overflow-hidden">
+        {loading ? (
+          <p className="text-sm text-muted py-12 text-center">Loading activity log...</p>
+        ) : filteredLogs.length === 0 ? (
+          <p className="py-12 text-center text-sm text-muted">
+            No changes recorded {mode === "day" ? `on ${date}` : "yet"}.
+          </p>
+        ) : (
+          <div className="divide-y divide-line">
+            {filteredLogs.map((row) => {
+              const meta = ACTION_BADGE[row.action] ?? { label: row.action, color: "#64748b" };
+              const isOpen = expandedId === row.id;
+              const dt = new Date(row.created_at);
+              return (
+                <div key={row.id} className="px-4 py-3.5 hover:bg-surface-hover transition-colors text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span
+                        className="rounded-full px-2 py-0.5 text-[10px] font-semibold"
+                        style={{ backgroundColor: `${meta.color}22`, color: meta.color }}
                       >
-                        {isOpen ? "Hide details" : "Details"}
-                      </button>
-                    )}
+                        {meta.label}
+                      </span>
+                      {row.entity_ref && (
+                        <span className="font-mono font-semibold text-ink">{row.entity_ref}</span>
+                      )}
+                      <span className="text-subtle capitalize">· {row.entity_type}</span>
+                    </div>
+                    <div className="flex items-center gap-3 text-subtle">
+                      <span className="tabular-nums">
+                        {mode === "recent" ? dt.toLocaleString() : dt.toLocaleTimeString()}
+                      </span>
+                      {row.details && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId((cur) => (cur === row.id ? null : row.id))}
+                          className="text-accent hover:underline font-medium"
+                        >
+                          {isOpen ? "Hide details" : "Details"}
+                        </button>
+                      )}
+                    </div>
                   </div>
+                  <p className="mt-1.5 text-sm text-ink">{row.summary}</p>
+                  {isOpen && row.details && (
+                    <pre className="mt-2.5 p-3 rounded-lg bg-input border overflow-x-auto text-[11px] font-mono text-muted">
+                      {JSON.stringify(row.details, null, 2)}
+                    </pre>
+                  )}
                 </div>
-                <p className="mt-1.5 text-sm text-ink">{row.summary}</p>
-                {isOpen && row.details && (
-                  <pre className="mt-2 p-2.5 rounded-lg bg-soft overflow-x-auto text-[11px] text-ink">
-                    {JSON.stringify(row.details, null, 2)}
-                  </pre>
-                )}
-              </div>
-            );
-          })}
-        </div>
-      )}
+              );
+            })}
+          </div>
+        )}
+      </section>
     </main>
   );
 }

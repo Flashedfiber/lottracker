@@ -62,14 +62,14 @@ export default function StockAgingSection({
 
   if (totalH === 0) {
     return (
-      <section className="border rounded-xl p-4 text-sm text-muted text-center">
+      <section className="rounded-xl border bg-surface p-5 text-sm text-muted text-center">
         No active stock to analyze aging for {unit}.
       </section>
     );
   }
 
   return (
-    <section className="border rounded-xl p-4">
+    <section className="rounded-xl border bg-surface p-5">
       <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
         <div>
           <h3 className="text-sm font-semibold">Stock Aging Breakdown</h3>

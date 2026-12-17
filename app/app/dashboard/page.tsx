@@ -38,82 +38,88 @@ function StockTable({
   nowMs: number;
 }) {
   return (
-    <table className="w-full text-xs border-collapse">
-      <thead>
-        <tr className="border-b text-left text-muted">
-          <th className="py-1.5 pr-3">GR Number</th>
-          {!hideItem && <th className="py-1.5 pr-3">Item</th>}
-          {!hideParty && <th className="py-1.5 pr-3">Party</th>}
-          <th className="py-1.5 pr-3">Bill</th>
-          <th className="py-1.5 pr-3">Received</th>
-          <th className="py-1.5 pr-3 text-right">In</th>
-          <th className="py-1.5 pr-3 text-right">Sold</th>
-          <th className="py-1.5 pr-3 text-right">Remaining</th>
-          <th className="py-1.5 pr-3">Taka/Bales</th>
-          <th className="py-1.5" />
-        </tr>
-      </thead>
-      <tbody>
-        {rows.map((row) => {
-          const age = row.is_active && nowMs > 0 ? daysSince(row.received_date, nowMs) : 0;
-          const remnant = isRemnantRow(row, DEFAULT_REMNANT_THRESHOLD);
-          return (
-            <tr key={row.id || row.gr_number} className={`border-b border-line ${!row.is_active ? "text-subtle" : ""}`}>
-              <td className="py-1 pr-3 font-medium whitespace-nowrap">
-                <button
-                  type="button"
-                  onClick={() => onSelect(row)}
-                  className="hover:underline text-left font-medium"
-                  title="Inspect GR ledger & history"
-                >
-                  {row.gr_number}
-                </button>
-                {remnant && (
-                  <span className="ml-1.5 inline-block rounded px-1 py-0.25 text-[10px] font-normal bg-soft text-muted">
-                    Remnant
-                  </span>
-                )}
-              </td>
-              {!hideItem && <td className="py-1 pr-3">{row.item_description}</td>}
-              {!hideParty && <td className="py-1 pr-3">{row.party_name || "—"}</td>}
-              <td className="py-1 pr-3">{row.bill_number || "—"}</td>
-              <td className="py-1 pr-3 whitespace-nowrap">
-                {new Date(row.received_date).toLocaleDateString()}
-                {row.is_active && age > 90 && (
-                  <span className="ml-1.5 inline-block rounded px-1 text-[10px] font-medium bg-[#f43f5e]/15 text-[#f43f5e]">
-                    {age}d
-                  </span>
-                )}
-                {row.is_active && age > 60 && age <= 90 && (
-                  <span className="ml-1.5 inline-block rounded px-1 text-[10px] font-medium bg-[#f59e0b]/15 text-[#f59e0b]">
-                    {age}d
-                  </span>
-                )}
-              </td>
-              <td className="py-1 pr-3 text-right whitespace-nowrap">
-                {row.quantity_in} <span className="text-subtle">{row.primary_unit}</span>
-              </td>
-              <td className="py-1 pr-3 text-right">{row.quantity_sold}</td>
-              <td className="py-1 pr-3 text-right font-medium whitespace-nowrap">
-                {row.quantity_remaining} <span className="text-subtle font-normal">{row.primary_unit}</span>
-              </td>
-              <td className="py-1 pr-3 whitespace-nowrap">
-                {row.unit_quantity ? `${row.unit_quantity} T/B` : "—"}
-              </td>
-              <td className="py-1 text-right whitespace-nowrap">
-                <button
-                  type="button"
-                  onClick={() => onEdit(row)}
-                  className="text-muted hover:text-ink hover:underline text-xs"
-                >
-                  Edit
-                </button>
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+    <div className="overflow-x-auto">
+      <table className="w-full text-xs border-collapse">
+        <thead>
+          <tr className="border-b bg-soft/45 text-left text-[11px] uppercase tracking-wider text-subtle">
+            <th className="py-2.5 pl-4 pr-3 font-medium">GR Number</th>
+            {!hideItem && <th className="py-2.5 pr-3 font-medium">Item</th>}
+            {!hideParty && <th className="py-2.5 pr-3 font-medium">Supplier</th>}
+            <th className="py-2.5 pr-3 font-medium">Bill</th>
+            <th className="py-2.5 pr-3 font-medium">Received</th>
+            <th className="py-2.5 pr-3 text-right font-medium">In</th>
+            <th className="py-2.5 pr-3 text-right font-medium">Sold</th>
+            <th className="py-2.5 pr-3 text-right font-medium">Remaining</th>
+            <th className="py-2.5 pr-3 font-medium">Taka/Bales</th>
+            <th className="py-2.5 pr-4 text-right font-medium">Action</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-line">
+          {rows.map((row) => {
+            const age = row.is_active && nowMs > 0 ? daysSince(row.received_date, nowMs) : 0;
+            const remnant = isRemnantRow(row, DEFAULT_REMNANT_THRESHOLD);
+            return (
+              <tr
+                key={row.id || row.gr_number}
+                className={`hover:bg-surface-hover transition-colors ${!row.is_active ? "text-subtle" : ""}`}
+              >
+                <td className="py-2.5 pl-4 pr-3 whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => onSelect(row)}
+                    className="font-mono font-semibold text-accent hover:underline text-left"
+                    title="Inspect GR ledger & history"
+                  >
+                    {row.gr_number}
+                  </button>
+                  {remnant && (
+                    <span className="ml-1.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium bg-warn-soft text-warn">
+                      Remnant
+                    </span>
+                  )}
+                </td>
+                {!hideItem && <td className="py-2.5 pr-3 font-medium">{row.item_description}</td>}
+                {!hideParty && <td className="py-2.5 pr-3 text-muted">{row.party_name || "—"}</td>}
+                <td className="py-2.5 pr-3 font-mono text-muted">{row.bill_number || "—"}</td>
+                <td className="py-2.5 pr-3 whitespace-nowrap text-muted">
+                  {new Date(row.received_date).toLocaleDateString()}
+                  {row.is_active && age > 90 && (
+                    <span className="ml-1.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold bg-danger-soft text-danger">
+                      {age}d
+                    </span>
+                  )}
+                  {row.is_active && age > 60 && age <= 90 && (
+                    <span className="ml-1.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold bg-warn-soft text-warn">
+                      {age}d
+                    </span>
+                  )}
+                </td>
+                <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums text-muted">
+                  {row.quantity_in} <span className="text-subtle">{row.primary_unit}</span>
+                </td>
+                <td className="py-2.5 pr-3 text-right tabular-nums text-muted">{row.quantity_sold}</td>
+                <td className="py-2.5 pr-3 text-right font-semibold whitespace-nowrap tabular-nums">
+                  {row.quantity_remaining}{" "}
+                  <span className="text-subtle font-normal">{row.primary_unit}</span>
+                </td>
+                <td className="py-2.5 pr-3 whitespace-nowrap text-muted">
+                  {row.unit_quantity ? `${row.unit_quantity} T/B` : "—"}
+                </td>
+                <td className="py-2.5 pr-4 text-right whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => onEdit(row)}
+                    className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
+                  >
+                    Edit
+                  </button>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -253,6 +259,13 @@ export default function DashboardPage() {
     () => allPendingStock.filter((s) => isRemnantRow(s, DEFAULT_REMNANT_THRESHOLD)).length,
     [allPendingStock]
   );
+  const aging60Count = useMemo(
+    () =>
+      nowMs > 0
+        ? allPendingStock.filter((s) => daysSince(s.received_date, nowMs) > 60).length
+        : 0,
+    [allPendingStock, nowMs]
+  );
   const pendingStock = useMemo(
     () =>
       hideRemnants
@@ -333,149 +346,255 @@ export default function DashboardPage() {
   const hasSalesFilter = Boolean(salesFrom || salesTo || salesStatus !== "all");
 
   return (
-    <main className="max-w-5xl mx-auto p-6">
-      <div className={slipSaleLines.length > 0 ? "print:hidden" : undefined}>
-        <div className="flex items-center justify-between mb-4">
-          <h1 className="text-2xl font-semibold">Stock Dashboard</h1>
-          <div className="flex items-center gap-3">
-            <Link href="/analytics" className="text-xs text-muted hover:text-ink underline">
-              Full Analytics →
+    <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+      <div className={slipSaleLines.length > 0 ? "print:hidden space-y-5" : "space-y-5"}>
+        {/* Top Page Header */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2.5">
+              <h1 className="text-2xl font-semibold tracking-tight">Stock Dashboard</h1>
+              {lastUpdated && (
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-ok-soft px-2.5 py-0.5 text-[11px] font-medium text-ok">
+                  <span className="w-1.5 h-1.5 rounded-full bg-ok animate-pulse" />
+                  Live · {lastUpdated.toLocaleTimeString()}
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-muted mt-0.5">
+              Real-time GR inventory, stock distribution, and outbound sales ledger.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <a
+              href="/api/stock/export"
+              className="rounded-lg border bg-surface px-3 py-2 font-medium hover:bg-soft transition-colors"
+            >
+              Export Stock CSV
+            </a>
+            <Link
+              href="/inbound"
+              className="rounded-lg border bg-surface px-3 py-2 font-medium hover:bg-soft transition-colors"
+            >
+              + Inbound
             </Link>
-            {lastUpdated && (
-              <span className="text-xs text-muted">
-                Updated {lastUpdated.toLocaleTimeString()}
-              </span>
-            )}
+            <Link
+              href="/outbound"
+              className="rounded-lg bg-accent text-accent-ink px-3.5 py-2 font-medium hover:opacity-90 transition-opacity"
+            >
+              + Record Sale
+            </Link>
           </div>
         </div>
 
+        {/* Status banner */}
         {actionMessage && (
-          <p className={`mb-3 text-sm ${actionMessage.type === "success" ? "text-ok" : "text-danger"}`}>
-            {actionMessage.text}
-          </p>
+          <div
+            className={`rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between gap-2 ${
+              actionMessage.type === "success"
+                ? "bg-ok-soft border-ok/30 text-ok"
+                : "bg-danger-soft border-danger/30 text-danger"
+            }`}
+          >
+            <span>{actionMessage.text}</span>
+            <button
+              type="button"
+              onClick={() => setActionMessage(null)}
+              className="text-xs opacity-75 hover:opacity-100"
+            >
+              ✕
+            </button>
+          </div>
         )}
 
-        <div className="mb-3 flex gap-3">
-          <input
-            type="text"
-            placeholder="Search by GR Number, Quality Name, Party, Bill No, or Buyer/Ref..."
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="flex-1 border rounded-lg px-3 py-1.5 text-sm"
-          />
-          <a
-            href="/api/stock/export"
-            className="shrink-0 border rounded-lg px-3 py-1.5 text-sm font-medium hover:bg-soft transition-colors"
-          >
-            Stock CSV
-          </a>
-        </div>
-
-        {/* Jump nav */}
-        <div className="flex gap-4 mb-4 text-xs text-muted sticky top-14 bg-nav backdrop-blur py-2 z-[5] border-b">
-          <a href="#pending" className="hover:text-ink">Pending ({pendingStock.length})</a>
-          <a href="#soldout" className="hover:text-ink">Sold Out ({soldOutStock.length})</a>
-          <a href="#sales" className="hover:text-ink">All Sales ({filteredSales.length})</a>
-        </div>
-
-        <div className="mb-3 p-3 border rounded-lg bg-panel text-panel-ink flex flex-wrap gap-8">
-          <div>
-            <p className="text-xs text-subtle">Pending GR Numbers</p>
-            <p className="text-xl font-semibold">{pendingStock.length}</p>
+        {/* 4-Card KPI Strip */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+          <div className="rounded-xl border bg-surface p-4">
+            <p className="text-xs font-medium text-muted">Active GR Lots</p>
+            <p className="text-2xl font-semibold tabular-nums mt-1">{pendingStock.length}</p>
+            <p className="text-xs text-subtle mt-1">
+              {soldOutStock.length} sold out · {itemGroups.length}{" "}
+              {groupBy === "item" ? "items" : "suppliers"}
+            </p>
           </div>
-          <div>
-            <p className="text-xs text-subtle">Remaining Stock</p>
+
+          <div className="rounded-xl border bg-surface p-4">
+            <p className="text-xs font-medium text-muted">Remaining Inventory</p>
             {Object.entries(totalsByUnit).length === 0 ? (
-              <p className="text-xl font-semibold">0</p>
+              <p className="text-2xl font-semibold tabular-nums mt-1">0</p>
             ) : (
-              <div className="flex flex-wrap gap-4">
+              <div className="mt-1 space-y-0.5">
                 {Object.entries(totalsByUnit).map(([unit, total]) => (
-                  <p key={unit} className="text-xl font-semibold">
+                  <p key={unit} className="text-xl font-semibold tabular-nums leading-tight">
                     {formatHundredths(total)}{" "}
-                    <span className="text-sm font-normal capitalize text-subtle">{unit}</span>
+                    <span className="text-xs font-normal capitalize text-subtle">{unit}</span>
                   </p>
                 ))}
               </div>
             )}
           </div>
-        </div>
 
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-          <div className="flex flex-wrap items-center gap-2">
-            <span>Group by</span>
-            {(["item", "party"] as const).map((g) => (
-              <button
-                key={g}
-                type="button"
-                onClick={() => setGroupBy(g)}
-                className={`rounded-lg border px-2.5 py-1 capitalize ${
-                  groupBy === g ? "bg-pill text-pill-ink font-medium" : "hover:bg-soft"
-                }`}
-              >
-                {g}
-              </button>
-            ))}
-
-            {remnantCount > 0 && (
-              <button
-                type="button"
-                onClick={() => setHideRemnants((v) => !v)}
-                className={`rounded-lg border px-2.5 py-1 transition-colors ${
-                  hideRemnants ? "bg-pill text-pill-ink font-medium" : "hover:bg-soft"
-                }`}
-              >
-                {hideRemnants ? `Remnants hidden (${remnantCount})` : `Hide remnants ≤${DEFAULT_REMNANT_THRESHOLD} (${remnantCount})`}
-              </button>
-            )}
-          </div>
+          <Link
+            href="/analytics"
+            className="rounded-xl border bg-surface p-4 hover:bg-surface-hover transition-colors block"
+          >
+            <p className="text-xs font-medium text-muted">Aging Lots (60d+)</p>
+            <p className="text-2xl font-semibold tabular-nums mt-1 text-warn">{aging60Count}</p>
+            <p className="text-xs text-subtle mt-1">Inspect in Analytics →</p>
+          </Link>
 
           <button
             type="button"
-            onClick={() => setShowChart((v) => !v)}
-            className="rounded-lg border px-2.5 py-1 hover:bg-soft"
+            onClick={() => setHideRemnants((v) => !v)}
+            className="text-left rounded-xl border bg-surface p-4 hover:bg-surface-hover transition-colors"
           >
-            {showChart ? "Hide chart" : "Show chart"}
+            <p className="text-xs font-medium text-muted">
+              Remnant Lots (≤{DEFAULT_REMNANT_THRESHOLD})
+            </p>
+            <p className="text-2xl font-semibold tabular-nums mt-1">{remnantCount}</p>
+            <p className="text-xs text-accent mt-1">
+              {hideRemnants ? "Hidden · click to show" : "Visible · click to hide"}
+            </p>
           </button>
         </div>
 
-        {showChart && pendingStock.length > 0 && (
-          <div className="mb-5">
-            <StockBreakdownChart
-              activeRows={pendingStock}
-              allRows={filteredStock}
-              groupBy={groupBy}
-              onSelectGroup={scrollToGroup}
-              compact
-            />
+        {/* Unified Search & View Controls Bar */}
+        <div className="rounded-xl border bg-surface p-3 space-y-3">
+          <div className="flex flex-col md:flex-row gap-2.5">
+            <div className="relative flex-1">
+              <svg
+                width="15"
+                height="15"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-subtle"
+              >
+                <circle cx="11" cy="11" r="8" />
+                <path d="m21 21-4.3-4.3" />
+              </svg>
+              <input
+                type="text"
+                placeholder="Search GR number, item, supplier, buyer party, bill no, or sale code..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="w-full border rounded-lg pl-9 pr-8 py-2 text-sm"
+              />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted hover:text-ink px-1"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="inline-flex rounded-lg border overflow-hidden bg-input">
+                {(["item", "party"] as const).map((g) => (
+                  <button
+                    key={g}
+                    type="button"
+                    onClick={() => setGroupBy(g)}
+                    className={`px-3 py-2 capitalize transition-colors ${
+                      groupBy === g ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
+                    }`}
+                  >
+                    By {g === "party" ? "Supplier" : "Item"}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowChart((v) => !v)}
+                className={`rounded-lg border px-3 py-2 transition-colors ${
+                  showChart ? "bg-accent-soft text-accent border-accent/30 font-medium" : "text-muted hover:bg-soft"
+                }`}
+              >
+                {showChart ? "Chart: On" : "Chart: Off"}
+              </button>
+            </div>
           </div>
+
+          {/* Section jump pills */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line text-xs">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <a
+                href="#pending"
+                className="rounded-md bg-soft px-2.5 py-1 font-medium text-ink hover:opacity-85"
+              >
+                Pending <span className="text-muted ml-1">{pendingStock.length}</span>
+              </a>
+              <a
+                href="#soldout"
+                className="rounded-md px-2.5 py-1 text-muted hover:bg-soft hover:text-ink transition-colors"
+              >
+                Sold Out <span className="text-subtle ml-1">{soldOutStock.length}</span>
+              </a>
+              <a
+                href="#sales"
+                className="rounded-md px-2.5 py-1 text-muted hover:bg-soft hover:text-ink transition-colors"
+              >
+                All Sales <span className="text-subtle ml-1">{filteredSales.length}</span>
+              </a>
+            </div>
+            <Link href="/analytics" className="text-accent hover:underline font-medium">
+              Full Analytics →
+            </Link>
+          </div>
+        </div>
+
+        {/* Present-Stock Breakdown Chart */}
+        {showChart && pendingStock.length > 0 && (
+          <StockBreakdownChart
+            activeRows={pendingStock}
+            allRows={filteredStock}
+            groupBy={groupBy}
+            onSelectGroup={scrollToGroup}
+            compact
+          />
         )}
 
+        {/* Group Summary Cards */}
         {itemGroups.length > 0 && (
-          <div className="mb-5 grid grid-cols-2 sm:grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
             {itemGroups.map(([name, rows]) => {
               const sellPct = sellThroughByGroup.get(name) ?? 0;
               return (
                 <a
                   key={name}
                   href={`#${groupAnchor(groupBy, name)}`}
-                  className="p-2.5 border rounded-lg bg-panel text-panel-ink hover:bg-panel-hover transition-colors"
+                  className="group rounded-xl border bg-surface p-3.5 hover:bg-surface-hover hover:border-line-strong transition-all"
                 >
-                  <p className="text-xs text-subtle truncate">{name}</p>
-                  <p className="text-base font-semibold">{formatTotals(sumByUnit(rows))}</p>
-                  <div className="flex items-center justify-between text-xs text-subtle mt-0.5">
-                    <span>
-                      {rows.length} GR number{rows.length > 1 ? "s" : ""}
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-xs font-medium text-muted truncate group-hover:text-ink">
+                      {name}
+                    </p>
+                    <span className="shrink-0 rounded-md bg-soft px-1.5 py-0.5 text-[10px] font-medium text-muted">
+                      {rows.length} GR
                     </span>
-                    <span>{sellPct}% sold</span>
                   </div>
-                  <div className="mt-1.5 h-1.5 w-full rounded-full bg-black/10 overflow-hidden">
-                    <div
-                      className="h-full rounded-full"
-                      style={{
-                        width: `${sellPct}%`,
-                        backgroundColor: sellPct >= 75 ? "#10b981" : sellPct >= 40 ? "#0ea5e9" : "#f59e0b",
-                      }}
-                    />
+                  <p className="text-base font-semibold tabular-nums mt-1.5">
+                    {formatTotals(sumByUnit(rows))}
+                  </p>
+                  <div className="mt-2.5 flex items-center gap-2">
+                    <div className="flex-1 h-1.5 rounded-full bg-soft overflow-hidden">
+                      <div
+                        className="h-full rounded-full"
+                        style={{
+                          width: `${sellPct}%`,
+                          backgroundColor:
+                            sellPct >= 75 ? "#10b981" : sellPct >= 40 ? "#0ea5e9" : "#f59e0b",
+                        }}
+                      />
+                    </div>
+                    <span className="text-[11px] text-subtle tabular-nums">{sellPct}% sold</span>
                   </div>
                 </a>
               );
@@ -483,19 +602,37 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <h2 id="pending" className="text-lg font-semibold mb-2 scroll-mt-28">
-          Pending Stock <span className="text-sm font-normal text-subtle">({pendingStock.length})</span>
-        </h2>
-        <div className="overflow-x-auto mb-6">
+        {/* Pending Stock Tables */}
+        <section id="pending" className="scroll-mt-20 space-y-4">
+          <div className="flex items-baseline justify-between">
+            <h2 className="text-lg font-semibold tracking-tight">
+              Pending Stock{" "}
+              <span className="text-sm font-normal text-subtle">({pendingStock.length} lots)</span>
+            </h2>
+            <p className="text-xs text-muted">Click any GR Number to view its full ledger</p>
+          </div>
+
           {itemGroups.map(([name, rows]) => {
             const sellPct = sellThroughByGroup.get(name) ?? 0;
             return (
-              <section key={name} id={groupAnchor(groupBy, name)} className="mb-6 scroll-mt-28">
-                <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-line-strong pb-1 mb-1">
-                  <h3 className="text-base font-semibold">{name}</h3>
-                  <span className="text-xs text-muted">
-                    {rows.length} GR · {formatTotals(sumByUnit(rows))} remaining · {sellPct}% sold
-                  </span>
+              <div
+                key={name}
+                id={groupAnchor(groupBy, name)}
+                className="rounded-xl border bg-surface overflow-hidden scroll-mt-20"
+              >
+                <div className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-sm font-semibold">{name}</h3>
+                    <span className="rounded-full bg-soft px-2 py-0.5 text-[11px] font-medium text-muted">
+                      {rows.length} GR{rows.length > 1 ? "s" : ""}
+                    </span>
+                  </div>
+                  <div className="text-xs text-muted tabular-nums flex items-center gap-3">
+                    <span className="font-semibold text-ink">
+                      {formatTotals(sumByUnit(rows))} remaining
+                    </span>
+                    <span className="text-subtle">· {sellPct}% sold</span>
+                  </div>
                 </div>
                 <StockTable
                   rows={rows}
@@ -508,237 +645,280 @@ export default function DashboardPage() {
                   }}
                   nowMs={nowMs}
                 />
-              </section>
+              </div>
             );
           })}
+
           {stock.length === 0 && (
-            <p className="text-center text-muted py-6 text-sm">No parcels logged yet.</p>
+            <div className="rounded-xl border bg-surface p-10 text-center text-sm text-muted">
+              No parcels logged yet.
+            </div>
           )}
           {stock.length > 0 && pendingStock.length === 0 && (
-            <p className="text-center text-muted py-6 text-sm">
+            <div className="rounded-xl border bg-surface p-10 text-center text-sm text-muted">
               {search
                 ? `No pending matches for "${search}".`
                 : hideRemnants && remnantCount > 0
-                  ? "Only remnant lots remain — turn off the remnant filter to view them."
+                  ? "Only remnant lots remain — click the Remnant Lots card above to show them."
                   : "No pending stock — everything is sold out."}
-            </p>
+            </div>
           )}
-        </div>
+        </section>
 
-        <button
-          id="soldout"
-          onClick={() => setShowSoldOut((v) => !v)}
-          className="flex items-center gap-2 text-sm font-medium mb-2 text-muted hover:text-ink transition-colors scroll-mt-28"
-        >
-          <span>{showSoldOut ? "▼" : "▶"}</span>
-          Sold Out ({soldOutStock.length})
-        </button>
-        {showSoldOut && (
-          <div className="overflow-x-auto mb-6">
-            <StockTable
-              rows={soldOutStock}
-              onSelect={(row) => setSelectedParcelId(row.id)}
-              onEdit={(row) => {
-                setActionMessage(null);
-                setEditingParcel(row);
-              }}
-              nowMs={nowMs}
-            />
-            {soldOutStock.length === 0 && (
-              <p className="text-center text-muted py-6 text-sm">No sold-out GR numbers.</p>
-            )}
-          </div>
-        )}
-
-        {/* All Sales header + Date/Status Filter & CSV/PDF Export */}
-        <div id="sales" className="mt-2 mb-2 scroll-mt-28 flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-lg font-semibold">
-            All Sales <span className="text-sm font-normal text-subtle">({filteredSales.length})</span>
-            {filteredSales.length > 0 && (
-              <span className="ml-2 text-xs font-normal text-muted">
-                · {formatTotals(filteredSalesTotals)}
+        {/* Sold Out Accordion */}
+        <section id="soldout" className="scroll-mt-20 rounded-xl border bg-surface overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowSoldOut((v) => !v)}
+            className="w-full px-4 py-3 flex items-center justify-between text-sm font-semibold hover:bg-surface-hover transition-colors"
+          >
+            <span className="flex items-center gap-2">
+              <span className="text-xs text-muted">{showSoldOut ? "▼" : "▶"}</span>
+              Sold Out Archive
+              <span className="rounded-full bg-soft px-2 py-0.5 text-xs font-medium text-muted">
+                {soldOutStock.length}
               </span>
-            )}
-          </h2>
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <a
-              href={`/api/sales/export?${salesExportQuery}`}
-              className="border rounded-lg px-2.5 py-1 font-medium hover:bg-soft transition-colors"
-            >
-              Export Sales CSV
-            </a>
-            <a
-              href={`/api/sales/export/pdf?${salesExportQuery}`}
-              className="border rounded-lg px-2.5 py-1 font-medium hover:bg-soft transition-colors"
-            >
-              Export Sales PDF
-            </a>
-          </div>
-        </div>
-
-        <div className="mb-3 flex flex-wrap items-center gap-2 text-xs text-muted">
-          <label className="flex items-center gap-1.5">
-            <span>From</span>
-            <input
-              type="date"
-              value={salesFrom}
-              onChange={(e) => {
-                setSalesFrom(e.target.value);
-                setSalesShown(SALES_PAGE_SIZE);
-              }}
-              className="border rounded-lg px-2 py-1 text-ink bg-transparent"
-            />
-          </label>
-          <label className="flex items-center gap-1.5">
-            <span>To</span>
-            <input
-              type="date"
-              value={salesTo}
-              onChange={(e) => {
-                setSalesTo(e.target.value);
-                setSalesShown(SALES_PAGE_SIZE);
-              }}
-              className="border rounded-lg px-2 py-1 text-ink bg-transparent"
-            />
-          </label>
-
-          <div className="inline-flex rounded-lg border overflow-hidden">
-            {(["all", "active", "voided"] as const).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => {
-                  setSalesStatus(st);
-                  setSalesShown(SALES_PAGE_SIZE);
-                }}
-                className={`px-2.5 py-1 capitalize transition-colors ${
-                  salesStatus === st ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
-                }`}
-              >
-                {st}
-              </button>
-            ))}
-          </div>
-
-          {hasSalesFilter && (
-            <button
-              type="button"
-              onClick={() => {
-                setSalesFrom("");
-                setSalesTo("");
-                setSalesStatus("all");
-                setSalesShown(SALES_PAGE_SIZE);
-              }}
-              className="underline hover:text-ink px-1"
-            >
-              Reset filters
-            </button>
+            </span>
+            <span className="text-xs font-normal text-muted">
+              {showSoldOut ? "Collapse" : "Expand"}
+            </span>
+          </button>
+          {showSoldOut && (
+            <div className="border-t border-line">
+              {soldOutStock.length === 0 ? (
+                <p className="text-center text-muted py-6 text-sm">No sold-out GR numbers.</p>
+              ) : (
+                <StockTable
+                  rows={soldOutStock}
+                  onSelect={(row) => setSelectedParcelId(row.id)}
+                  onEdit={(row) => {
+                    setActionMessage(null);
+                    setEditingParcel(row);
+                  }}
+                  nowMs={nowMs}
+                />
+              )}
+            </div>
           )}
-        </div>
+        </section>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs border-collapse">
-            <thead>
-              <tr className="border-b text-left text-muted">
-                <th className="py-1.5 pr-3">Code</th>
-                <th className="py-1.5 pr-3">Date</th>
-                <th className="py-1.5 pr-3">GR Number</th>
-                <th className="py-1.5 pr-3">Item</th>
-                <th className="py-1.5 pr-3">Party</th>
-                <th className="py-1.5 pr-3">Bill</th>
-                <th className="py-1.5 pr-3 text-right">Qty Sold</th>
-                <th className="py-1.5 pr-3">Buyer/Ref</th>
-                <th className="py-1.5 pr-3">Status</th>
-                <th className="py-1.5 pr-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleSales.map((sale) => (
-                <tr key={sale.line_id} className={`border-b border-line ${sale.voided_at ? "text-subtle line-through" : ""}`}>
-                  <td className="py-1 pr-3 text-muted whitespace-nowrap">{sale.sale_code}</td>
-                  <td className="py-1 pr-3 whitespace-nowrap">
-                    {new Date(sale.sold_date).toLocaleDateString()}
-                  </td>
-                  <td className="py-1 pr-3 font-medium whitespace-nowrap">
-                    <button
-                      type="button"
-                      onClick={() => openParcelByGr(sale.gr_number)}
-                      className="hover:underline text-left font-medium"
-                    >
-                      {sale.gr_number}
-                    </button>
-                  </td>
-                  <td className="py-1 pr-3">{sale.item_description}</td>
-                  <td className="py-1 pr-3">{sale.party_name || "—"}</td>
-                  <td className="py-1 pr-3">{sale.bill_number || "—"}</td>
-                  <td className="py-1 pr-3 text-right whitespace-nowrap">
-                    {sale.quantity_sold} {sale.primary_unit}
-                  </td>
-                  <td className="py-1 pr-3">
-                    {sale.outbound_party_name ? (
-                      <>
-                        <span className="font-medium">{sale.outbound_party_name}</span>
-                        {sale.buyer_ref && <span className="text-muted"> · {sale.buyer_ref}</span>}
-                      </>
-                    ) : (
-                      sale.buyer_ref || "—"
-                    )}
-                  </td>
-                  <td className="py-1 pr-3">{sale.voided_at ? "Voided" : "Active"}</td>
-                  <td className="py-1 pr-3 whitespace-nowrap">
-                    {firstLine.has(sale.line_id) && (
-                      <span className="inline-flex items-center gap-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setSlipSaleId(sale.sale_id)}
-                          className="text-muted hover:text-ink hover:underline text-xs"
-                        >
-                          Slip
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setActionMessage(null);
-                            setEditingSaleId(sale.sale_id);
-                          }}
-                          className="text-muted hover:text-ink hover:underline text-xs"
-                        >
-                          Edit
-                        </button>
-                        {!sale.voided_at && (
+        {/* All Sales Card */}
+        <section id="sales" className="scroll-mt-20 rounded-xl border bg-surface overflow-hidden">
+          <div className="p-4 border-b space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-semibold">
+                  Outbound Sales Ledger{" "}
+                  <span className="text-xs font-normal text-subtle">
+                    ({filteredSales.length} lines)
+                  </span>
+                </h2>
+                {filteredSales.length > 0 && (
+                  <p className="text-xs text-muted mt-0.5 tabular-nums">
+                    Filtered total: <strong className="text-ink">{formatTotals(filteredSalesTotals)}</strong>
+                  </p>
+                )}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-xs">
+                <a
+                  href={`/api/sales/export?${salesExportQuery}`}
+                  className="rounded-lg border px-3 py-1.5 font-medium hover:bg-soft transition-colors"
+                >
+                  Export CSV
+                </a>
+                <a
+                  href={`/api/sales/export/pdf?${salesExportQuery}`}
+                  className="rounded-lg bg-accent text-accent-ink px-3 py-1.5 font-medium hover:opacity-90 transition-opacity"
+                >
+                  Export PDF
+                </a>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+              <label className="flex items-center gap-1.5">
+                <span>From</span>
+                <input
+                  type="date"
+                  value={salesFrom}
+                  onChange={(e) => {
+                    setSalesFrom(e.target.value);
+                    setSalesShown(SALES_PAGE_SIZE);
+                  }}
+                  className="border rounded-lg px-2 py-1 text-ink"
+                />
+              </label>
+              <label className="flex items-center gap-1.5">
+                <span>To</span>
+                <input
+                  type="date"
+                  value={salesTo}
+                  onChange={(e) => {
+                    setSalesTo(e.target.value);
+                    setSalesShown(SALES_PAGE_SIZE);
+                  }}
+                  className="border rounded-lg px-2 py-1 text-ink"
+                />
+              </label>
+
+              <div className="inline-flex rounded-lg border overflow-hidden bg-input">
+                {(["all", "active", "voided"] as const).map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => {
+                      setSalesStatus(st);
+                      setSalesShown(SALES_PAGE_SIZE);
+                    }}
+                    className={`px-2.5 py-1 capitalize transition-colors ${
+                      salesStatus === st ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
+                    }`}
+                  >
+                    {st}
+                  </button>
+                ))}
+              </div>
+
+              {hasSalesFilter && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSalesFrom("");
+                    setSalesTo("");
+                    setSalesStatus("all");
+                    setSalesShown(SALES_PAGE_SIZE);
+                  }}
+                  className="text-accent hover:underline px-1 font-medium"
+                >
+                  Reset filters
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs border-collapse">
+              <thead>
+                <tr className="border-b bg-soft/45 text-left text-[11px] uppercase tracking-wider text-subtle">
+                  <th className="py-2.5 pl-4 pr-3 font-medium">Code</th>
+                  <th className="py-2.5 pr-3 font-medium">Date</th>
+                  <th className="py-2.5 pr-3 font-medium">GR Number</th>
+                  <th className="py-2.5 pr-3 font-medium">Item</th>
+                  <th className="py-2.5 pr-3 font-medium">Supplier</th>
+                  <th className="py-2.5 pr-3 text-right font-medium">Qty Sold</th>
+                  <th className="py-2.5 pr-3 font-medium">Buyer / Ref</th>
+                  <th className="py-2.5 pr-3 font-medium">Status</th>
+                  <th className="py-2.5 pr-4 text-right font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {visibleSales.map((sale) => (
+                  <tr
+                    key={sale.line_id}
+                    className={`hover:bg-surface-hover transition-colors ${
+                      sale.voided_at ? "text-subtle opacity-70" : ""
+                    }`}
+                  >
+                    <td className={`py-2.5 pl-4 pr-3 font-mono text-muted whitespace-nowrap ${sale.voided_at ? "line-through" : ""}`}>
+                      {sale.sale_code}
+                    </td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap text-muted">
+                      {new Date(sale.sold_date).toLocaleDateString()}
+                    </td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => openParcelByGr(sale.gr_number)}
+                        className="font-mono font-semibold text-accent hover:underline text-left"
+                      >
+                        {sale.gr_number}
+                      </button>
+                    </td>
+                    <td className={`py-2.5 pr-3 ${sale.voided_at ? "line-through" : "font-medium"}`}>
+                      {sale.item_description}
+                    </td>
+                    <td className="py-2.5 pr-3 text-muted">{sale.party_name || "—"}</td>
+                    <td className={`py-2.5 pr-3 text-right whitespace-nowrap tabular-nums font-semibold ${sale.voided_at ? "line-through font-normal" : ""}`}>
+                      {sale.quantity_sold} <span className="font-normal text-subtle">{sale.primary_unit}</span>
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      {sale.outbound_party_name ? (
+                        <>
+                          <span className="font-medium text-ink">{sale.outbound_party_name}</span>
+                          {sale.buyer_ref && <span className="text-muted"> · {sale.buyer_ref}</span>}
+                        </>
+                      ) : (
+                        <span className="text-muted">{sale.buyer_ref || "—"}</span>
+                      )}
+                    </td>
+                    <td className="py-2.5 pr-3 whitespace-nowrap">
+                      <span
+                        className={`inline-block rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                          sale.voided_at
+                            ? "bg-soft text-subtle"
+                            : "bg-ok-soft text-ok"
+                        }`}
+                      >
+                        {sale.voided_at ? "Voided" : "Active"}
+                      </span>
+                    </td>
+                    <td className="py-2.5 pr-4 text-right whitespace-nowrap">
+                      {firstLine.has(sale.line_id) && (
+                        <span className="inline-flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => handleVoid(sale.sale_id)}
-                            disabled={voidingId === sale.sale_id}
-                            className="text-danger hover:underline text-xs font-medium disabled:opacity-50"
+                            onClick={() => setSlipSaleId(sale.sale_id)}
+                            className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
                           >
-                            {voidingId === sale.sale_id ? "Voiding..." : "Void"}
+                            Slip
                           </button>
-                        )}
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {sales.length === 0 && (
-            <p className="text-center text-muted py-6 text-sm">No sales logged yet.</p>
-          )}
-          {sales.length > 0 && filteredSales.length === 0 && (
-            <p className="text-center text-muted py-6 text-sm">
-              No sales match the current filters.
-            </p>
-          )}
-          {filteredSales.length > salesShown && (
-            <button
-              onClick={() => setSalesShown((n) => n + SALES_PAGE_SIZE)}
-              className="w-full text-center text-sm text-muted hover:text-ink py-3 border-t border-line"
-            >
-              Show {Math.min(SALES_PAGE_SIZE, filteredSales.length - salesShown)} more ({filteredSales.length - salesShown} remaining)
-            </button>
-          )}
-        </div>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setActionMessage(null);
+                              setEditingSaleId(sale.sale_id);
+                            }}
+                            className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
+                          >
+                            Edit
+                          </button>
+                          {!sale.voided_at && (
+                            <button
+                              type="button"
+                              onClick={() => handleVoid(sale.sale_id)}
+                              disabled={voidingId === sale.sale_id}
+                              className="rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] font-medium text-danger hover:opacity-85 disabled:opacity-50"
+                            >
+                              {voidingId === sale.sale_id ? "..." : "Void"}
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+
+            {sales.length === 0 && (
+              <p className="text-center text-muted py-8 text-sm">No sales logged yet.</p>
+            )}
+            {sales.length > 0 && filteredSales.length === 0 && (
+              <p className="text-center text-muted py-8 text-sm">
+                No sales match the current filters.
+              </p>
+            )}
+            {filteredSales.length > salesShown && (
+              <button
+                onClick={() => setSalesShown((n) => n + SALES_PAGE_SIZE)}
+                className="w-full text-center text-xs font-medium text-accent hover:bg-soft py-3 border-t border-line transition-colors"
+              >
+                Load {Math.min(SALES_PAGE_SIZE, filteredSales.length - salesShown)} more lines (
+                {filteredSales.length - salesShown} remaining)
+              </button>
+            )}
+          </div>
+        </section>
       </div>
 
       {selectedParcel && (

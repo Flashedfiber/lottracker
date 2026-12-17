@@ -104,7 +104,7 @@ export default function EditSaleModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border bg-page text-ink p-5 shadow-xl">
+      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border bg-surface text-ink p-5 shadow-2xl">
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-lg font-semibold">Edit Sale {header.sale_code}</h2>

@@ -98,7 +98,7 @@ export default function FlowTrendChart({
 
   if (buckets.length === 0) {
     return (
-      <section className="border rounded-xl p-4 text-sm text-muted text-center">
+      <section className="rounded-xl border bg-surface p-5 text-sm text-muted text-center">
         No inbound or outbound history for {unit}.
       </section>
     );
@@ -124,7 +124,7 @@ export default function FlowTrendChart({
   const barGap = 3;
 
   return (
-    <section className="border rounded-xl p-4">
+    <section className="rounded-xl border bg-surface p-5">
       <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
         <div>
           <h3 className="text-sm font-semibold">Inbound vs. Outbound Flow</h3>

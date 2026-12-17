@@ -66,7 +66,7 @@ export default function DispatchSlipModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border bg-page text-ink p-5 shadow-xl print:max-w-none print:max-h-none print:border-0 print:shadow-none print:bg-white print:text-black print:p-2">
+      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border bg-surface text-ink p-5 shadow-2xl print:max-w-none print:max-h-none print:border-0 print:shadow-none print:bg-white print:text-black print:p-2">
         {/* Printable slip container */}
         <div id="dispatch-slip-print" className="space-y-4">
           <div className="flex items-start justify-between gap-3 border-b border-line pb-3 print:border-gray-300">

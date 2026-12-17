@@ -109,7 +109,7 @@ export default function GrDetailDrawer({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <aside className="w-full max-w-lg h-full overflow-y-auto border-l bg-page text-ink p-5 shadow-2xl flex flex-col gap-4">
+      <aside className="w-full max-w-lg h-full overflow-y-auto border-l bg-surface text-ink p-5 shadow-2xl flex flex-col gap-4">
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
           <div className="min-w-0">
@@ -201,7 +201,7 @@ export default function GrDetailDrawer({
             </div>
           </div>
 
-          <div className="h-2 w-full rounded-full bg-black/10 overflow-hidden">
+          <div className="h-2 w-full rounded-full bg-soft overflow-hidden">
             <div
               className="h-full rounded-full"
               style={{

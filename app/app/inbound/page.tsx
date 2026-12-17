@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 
 export default function InboundPage() {
   const [grNumber, setGrNumber] = useState("");
@@ -19,7 +20,9 @@ export default function InboundPage() {
   useEffect(() => {
     fetch("/api/parties?type=inbound")
       .then((res) => (res.ok ? res.json() : []))
-      .then((data: unknown) => setParties(Array.isArray(data) ? data.filter((name): name is string => typeof name === "string") : []))
+      .then((data: unknown) =>
+        setParties(Array.isArray(data) ? data.filter((name): name is string => typeof name === "string") : [])
+      )
       .catch(() => setParties([]));
   }, []);
 
@@ -38,12 +41,21 @@ export default function InboundPage() {
     const res = await fetch("/api/inbound", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ grNumber, itemDescription, quantityIn, primaryUnit, receivedDate, unitQuantity, partyName, billNumber }),
+      body: JSON.stringify({
+        grNumber,
+        itemDescription,
+        quantityIn,
+        primaryUnit,
+        receivedDate,
+        unitQuantity,
+        partyName,
+        billNumber,
+      }),
     });
     const data = await res.json();
 
     if (res.ok) {
-      setMessage({ type: "success", text: `Parcel ${grNumber} logged (${quantityIn} ${primaryUnit}).` });
+      setMessage({ type: "success", text: `Parcel ${grNumber.trim()} logged (${quantityIn} ${primaryUnit}).` });
       setGrNumber("");
       setItemDescription("");
       setQuantityIn("");
@@ -51,11 +63,6 @@ export default function InboundPage() {
       setReceivedDate("");
       setUnitQuantity("");
       setPartyName("");
-      setParties((current) =>
-        partyName.trim() && !current.includes(partyName.trim())
-          ? [...current, partyName.trim()].sort((a, b) => a.localeCompare(b))
-          : current
-      );
       setBillNumber("");
     } else {
       setMessage({ type: "error", text: data.error });
@@ -64,140 +71,261 @@ export default function InboundPage() {
   }
 
   return (
-    <main className="max-w-md mx-auto p-6">
-      <h1 className="text-2xl font-semibold mb-6">Inbound Parcel</h1>
-
-      <form onSubmit={handleSubmit} className="space-y-4">
+    <main className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <label className="block text-sm font-medium mb-1">GR Number</label>
-          <input
-            type="text"
-            required
-            value={grNumber}
-            onChange={(e) => setGrNumber(e.target.value)}
-            className="w-full border rounded-lg px-3 py-2"
-            placeholder="e.g. GR-10234"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-1">Party Name <span className="text-muted font-normal">(supplier, optional)</span></label>
-          <select
-            value={partyName}
-            onChange={(e) => setPartyName(e.target.value)}
-            className="w-full border rounded-lg px-3 py-2"
-          >
-            <option value="">No party</option>
-            {parties.map((party) => (
-              <option key={party} value={party}>{party}</option>
-            ))}
-          </select>
-          <p className="mt-1 text-xs text-muted">
-            Not listed? <a href="/parties?type=inbound" className="underline">Add a new inbound party</a> first.
+          <h1 className="text-2xl font-semibold tracking-tight">Log Inbound Parcel</h1>
+          <p className="text-xs text-muted mt-0.5">
+            Register newly received stock under a unique GR Number.
           </p>
         </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-1">Bill Number <span className="text-muted font-normal">(optional)</span></label>
-          <input
-            type="text"
-            value={billNumber}
-            onChange={(e) => setBillNumber(e.target.value)}
-            className="w-full border rounded-lg px-3 py-2"
-            placeholder="e.g. INV-4521"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-1">Item</label>
-          <select
-            required
-            value={itemDescription}
-            onChange={(e) => {
-              const name = e.target.value;
-              setItemDescription(name);
-              const unit = items.find((i) => i.name === name)?.default_unit;
-              if (unit) setPrimaryUnit(unit);
-            }}
-            className="w-full border rounded-lg px-3 py-2"
-          >
-            <option value="">Select item</option>
-            {items.map((item) => (
-              <option key={item.name} value={item.name}>{item.name}</option>
-            ))}
-          </select>
-          <p className="mt-1 text-xs text-muted">
-            Not listed? <a href="/items" className="underline">Add a new item</a> first.
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="block text-sm font-medium mb-1">Quantity (Meters/Pieces)</label>
-            <input
-              type="number"
-              required
-              min={0.01}
-              step="0.01"
-              value={quantityIn}
-              onChange={(e) => setQuantityIn(e.target.value)}
-              className="w-full border rounded-lg px-3 py-2"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Unit</label>
-            <select
-              required
-              value={primaryUnit}
-              onChange={(e) => setPrimaryUnit(e.target.value)}
-              className="w-full border rounded-lg px-3 py-2"
-            >
-              <option value="">Select</option>
-              <option value="meters">Meters</option>
-              <option value="pieces">Pieces</option>
-            </select>
-          </div>
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-1">
-            Taka/Bales Quantity <span className="text-muted font-normal">(optional)</span>
-          </label>
-          <input
-            type="number"
-            min={0}
-            step="0.01"
-            value={unitQuantity}
-            onChange={(e) => setUnitQuantity(e.target.value)}
-            className="w-full border rounded-lg px-3 py-2"
-            placeholder="e.g. 40"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-1">Received Date</label>
-          <input
-            type="date"
-            value={receivedDate}
-            onChange={(e) => setReceivedDate(e.target.value)}
-            className="w-full border rounded-lg px-3 py-2"
-          />
-        </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full bg-accent text-accent-ink rounded-lg py-2 font-medium disabled:opacity-50"
+        <Link
+          href="/dashboard"
+          className="rounded-lg border bg-surface px-3 py-1.5 text-xs font-medium hover:bg-soft transition-colors"
         >
-          {loading ? "Saving..." : "Log Parcel"}
-        </button>
-      </form>
+          View Dashboard →
+        </Link>
+      </div>
 
       {message && (
-        <p className={`mt-4 text-sm ${message.type === "success" ? "text-ok" : "text-danger"}`}>
-          {message.text}
-        </p>
+        <div
+          className={`rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between ${
+            message.type === "success"
+              ? "bg-ok-soft border-ok/30 text-ok"
+              : "bg-danger-soft border-danger/30 text-danger"
+          }`}
+        >
+          <span>{message.text}</span>
+          <button type="button" onClick={() => setMessage(null)} className="text-xs">
+            ✕
+          </button>
+        </div>
       )}
+
+      <div className="grid lg:grid-cols-3 gap-5 items-start">
+        {/* Main Form Card */}
+        <form
+          onSubmit={handleSubmit}
+          className="lg:col-span-2 rounded-xl border bg-surface p-5 space-y-5"
+        >
+          {/* Section 1 */}
+          <div className="space-y-4">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-subtle border-b border-line pb-2">
+              Parcel Identification
+            </h2>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1.5">
+                  GR Number <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={grNumber}
+                  onChange={(e) => setGrNumber(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm font-mono"
+                  placeholder="e.g. GR-10234"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1.5">
+                  Received Date <span className="text-subtle font-normal">(defaults to today)</span>
+                </label>
+                <input
+                  type="date"
+                  value={receivedDate}
+                  onChange={(e) => setReceivedDate(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1.5">
+                  Inbound Party <span className="text-subtle font-normal">(supplier, optional)</span>
+                </label>
+                <select
+                  value={partyName}
+                  onChange={(e) => setPartyName(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                >
+                  <option value="">No supplier party</option>
+                  {parties.map((party) => (
+                    <option key={party} value={party}>
+                      {party}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-[11px] text-subtle">
+                  Missing supplier?{" "}
+                  <Link href="/parties?type=inbound" className="text-accent hover:underline">
+                    Add inbound party
+                  </Link>
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1.5">
+                  Bill Number <span className="text-subtle font-normal">(optional)</span>
+                </label>
+                <input
+                  type="text"
+                  value={billNumber}
+                  onChange={(e) => setBillNumber(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm font-mono"
+                  placeholder="e.g. INV-4521"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Section 2 */}
+          <div className="space-y-4 pt-1">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-subtle border-b border-line pb-2">
+              Quality &amp; Stock Quantity
+            </h2>
+
+            <div>
+              <label className="block text-xs font-medium text-muted mb-1.5">
+                Item / Quality <span className="text-danger">*</span>
+              </label>
+              <select
+                required
+                value={itemDescription}
+                onChange={(e) => {
+                  const name = e.target.value;
+                  setItemDescription(name);
+                  const unit = items.find((i) => i.name === name)?.default_unit;
+                  if (unit) setPrimaryUnit(unit);
+                }}
+                className="w-full border rounded-lg px-3 py-2 text-sm"
+              >
+                <option value="">Select preset item</option>
+                {items.map((item) => (
+                  <option key={item.name} value={item.name}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-subtle">
+                Not listed?{" "}
+                <Link href="/items" className="text-accent hover:underline">
+                  Add a new item
+                </Link>
+              </p>
+            </div>
+
+            <div className="grid sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1.5">
+                  Quantity <span className="text-danger">*</span>
+                </label>
+                <input
+                  type="number"
+                  required
+                  min={0.01}
+                  step="0.01"
+                  value={quantityIn}
+                  onChange={(e) => setQuantityIn(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm tabular-nums"
+                  placeholder="0.00"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1.5">
+                  Primary Unit <span className="text-danger">*</span>
+                </label>
+                <select
+                  required
+                  value={primaryUnit}
+                  onChange={(e) => setPrimaryUnit(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                >
+                  <option value="">Select unit</option>
+                  <option value="meters">Meters</option>
+                  <option value="pieces">Pieces</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1.5">
+                  Taka / Bales <span className="text-subtle font-normal">(optional)</span>
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.01"
+                  value={unitQuantity}
+                  onChange={(e) => setUnitQuantity(e.target.value)}
+                  className="w-full border rounded-lg px-3 py-2 text-sm tabular-nums"
+                  placeholder="e.g. 40"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-2 flex items-center justify-end gap-3 border-t border-line">
+            <button
+              type="submit"
+              disabled={loading}
+              className="rounded-lg bg-accent text-accent-ink px-5 py-2.5 text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+            >
+              {loading ? "Saving Parcel..." : "Log Inbound Parcel"}
+            </button>
+          </div>
+        </form>
+
+        {/* Live Preview Sidebar */}
+        <aside className="rounded-xl border bg-surface p-5 space-y-4">
+          <div>
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-subtle">
+              Entry Preview
+            </h2>
+            <p className="text-xs text-muted mt-0.5">Verify details before logging</p>
+          </div>
+
+          <dl className="space-y-2.5 text-xs">
+            <div className="flex justify-between gap-2 py-1.5 border-b border-line">
+              <dt className="text-muted">GR Number</dt>
+              <dd className="font-mono font-semibold text-right">{grNumber.trim() || "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-2 py-1.5 border-b border-line">
+              <dt className="text-muted">Item</dt>
+              <dd className="font-medium text-right">{itemDescription || "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-2 py-1.5 border-b border-line">
+              <dt className="text-muted">Supplier</dt>
+              <dd className="text-right">{partyName || "None"}</dd>
+            </div>
+            <div className="flex justify-between gap-2 py-1.5 border-b border-line">
+              <dt className="text-muted">Bill No</dt>
+              <dd className="font-mono text-right">{billNumber.trim() || "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-2 py-1.5 border-b border-line">
+              <dt className="text-muted">Quantity</dt>
+              <dd className="font-semibold tabular-nums text-right">
+                {quantityIn ? `${quantityIn} ${primaryUnit || ""}`.trim() : "—"}
+              </dd>
+            </div>
+            <div className="flex justify-between gap-2 py-1.5 border-b border-line">
+              <dt className="text-muted">Taka / Bales</dt>
+              <dd className="tabular-nums text-right">{unitQuantity ? `${unitQuantity} T/B` : "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-2 py-1.5">
+              <dt className="text-muted">Received Date</dt>
+              <dd className="text-right">{receivedDate || "Today"}</dd>
+            </div>
+          </dl>
+
+          <p className="text-[11px] text-subtle leading-relaxed">
+            This inbound entry will automatically be recorded in today&apos;s Daily Change Log.
+          </p>
+        </aside>
+      </div>
     </main>
   );
 }

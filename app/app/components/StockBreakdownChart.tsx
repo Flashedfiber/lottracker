@@ -198,7 +198,7 @@ export default function StockBreakdownChart({
 
   if (activeRows.length === 0 || totalRemainingH === 0) {
     return (
-      <div className="border rounded-xl p-4 text-center text-sm text-muted">
+      <div className="rounded-xl border bg-surface p-5 text-center text-sm text-muted">
         No active stock to chart for the current filter.
       </div>
     );
@@ -209,18 +209,18 @@ export default function StockBreakdownChart({
       ? Math.max(...groups.map((g) => g.inH), 1)
       : Math.max(...groups.map((g) => g.remainingH), 1);
 
-  const svgSize = compact ? 200 : 230;
+  const svgSize = compact ? 204 : 234;
   const cx = svgSize / 2;
   const cy = svgSize / 2;
-  const outerR = compact ? 84 : 96;
-  const innerR = compact ? 52 : 60;
+  const outerR = compact ? 86 : 98;
+  const innerR = compact ? 54 : 62;
 
   return (
-    <section className="border rounded-xl p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <section className="rounded-xl border bg-surface p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div>
           <h3 className="text-sm font-semibold">
-            Present Stock by {groupBy === "item" ? "Item" : "Party"}
+            Present Stock by {groupBy === "item" ? "Item" : "Supplier"}
           </h3>
           <p className="text-xs text-muted">
             {formatHundredths(totalRemainingH)} {effectiveUnit} across {totalActiveGrs} active GR

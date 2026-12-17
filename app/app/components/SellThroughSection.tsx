@@ -54,13 +54,13 @@ export default function SellThroughSection({
   if (rows.length === 0) return null;
 
   return (
-    <section className="border rounded-xl p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <section className="rounded-xl border bg-surface overflow-hidden">
+      <div className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-semibold">
-            Sell-Through by {groupBy === "item" ? "Item" : "Party"}
+            Sell-Through by {groupBy === "item" ? "Item" : "Supplier"}
           </h3>
-          <p className="text-xs text-muted">
+          <p className="text-xs text-muted mt-0.5">
             All-time received vs. sold across active and sold-out GRs ({unit}).
           </p>
         </div>
@@ -69,7 +69,7 @@ export default function SellThroughSection({
           aria-label="Sort sell-through table"
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as SortMode)}
-          className="border rounded-lg px-2.5 py-1 text-xs bg-transparent"
+          className="border rounded-lg px-2.5 py-1.5 text-xs"
         >
           <option value="remaining">Most Remaining</option>
           <option value="lowest_sellthrough">Lowest Sell-Through</option>
@@ -81,35 +81,35 @@ export default function SellThroughSection({
       <div className="overflow-x-auto">
         <table className="w-full text-xs border-collapse">
           <thead>
-            <tr className="border-b text-left text-muted">
-              <th className="py-1.5 pr-3">{groupBy === "item" ? "Item" : "Party"}</th>
-              <th className="py-1.5 pr-3 text-right">GRs</th>
-              <th className="py-1.5 pr-3 text-right">Received</th>
-              <th className="py-1.5 pr-3 text-right">Sold</th>
-              <th className="py-1.5 pr-3 text-right">Remaining</th>
-              <th className="py-1.5 w-36 sm:w-44">Sell-Through</th>
+            <tr className="border-b bg-soft/45 text-left text-[11px] uppercase tracking-wider text-subtle">
+              <th className="py-2.5 pl-4 pr-3 font-medium">{groupBy === "item" ? "Item" : "Supplier"}</th>
+              <th className="py-2.5 pr-3 text-right font-medium">GRs</th>
+              <th className="py-2.5 pr-3 text-right font-medium">Received</th>
+              <th className="py-2.5 pr-3 text-right font-medium">Sold</th>
+              <th className="py-2.5 pr-3 text-right font-medium">Remaining</th>
+              <th className="py-2.5 pr-4 w-40 sm:w-48 font-medium">Sell-Through</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody className="divide-y divide-line">
             {rows.map((r) => {
               const barColor =
                 r.sellThrough >= 75 ? "#10b981" : r.sellThrough >= 40 ? "#0ea5e9" : "#f59e0b";
               return (
-                <tr key={r.name} className="border-b border-line">
-                  <td className="py-1.5 pr-3 font-medium">{r.name}</td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums text-muted whitespace-nowrap">
+                <tr key={r.name} className="hover:bg-surface-hover transition-colors">
+                  <td className="py-2.5 pl-4 pr-3 font-medium">{r.name}</td>
+                  <td className="py-2.5 pr-3 text-right tabular-nums text-muted whitespace-nowrap">
                     {r.activeGrs}/{r.totalGrs}
                   </td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums whitespace-nowrap">
+                  <td className="py-2.5 pr-3 text-right tabular-nums whitespace-nowrap text-muted">
                     {formatHundredths(r.inH)}
                   </td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums whitespace-nowrap">
+                  <td className="py-2.5 pr-3 text-right tabular-nums whitespace-nowrap text-muted">
                     {formatHundredths(r.soldH)}
                   </td>
-                  <td className="py-1.5 pr-3 text-right tabular-nums font-medium whitespace-nowrap">
+                  <td className="py-2.5 pr-3 text-right tabular-nums font-semibold whitespace-nowrap">
                     {formatHundredths(r.remainingH)}
                   </td>
-                  <td className="py-1.5">
+                  <td className="py-2.5 pr-4">
                     <div className="flex items-center gap-2">
                       <div className="flex-1 h-2 rounded-full bg-soft overflow-hidden">
                         <div

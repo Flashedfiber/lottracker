@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Lot Tracker",
-  description: "Textile parcel inventory tracking",
+  title: "Lot Tracker — Textile Inventory Management",
+  description: "GR parcel tracking, outbound sales, analytics, and daily audit logs",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -32,9 +32,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
       </head>
-      <body className="min-h-full flex flex-col">
-        <Nav />
-        {children}
+      <body className="min-h-full bg-page text-ink">
+        <div className="min-h-screen flex flex-col lg:flex-row">
+          <Nav />
+          <div className="flex-1 min-w-0 flex flex-col">
+            {children}
+          </div>
+        </div>
       </body>
     </html>
   );
