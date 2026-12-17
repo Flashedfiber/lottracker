@@ -11,6 +11,7 @@ import {
   formatTotals,
   groupAnchor,
   isRemnantRow,
+  isSettledRow,
   matchesSalesFilters,
   sumByUnit,
   sumSalesByUnit,
@@ -22,6 +23,7 @@ import EditSaleModal from "../components/EditSaleModal";
 import GrDetailDrawer from "../components/GrDetailDrawer";
 import DispatchSlipModal from "../components/DispatchSlipModal";
 import EditPasswordGate from "../components/EditPasswordGate";
+import MarkPaidModal from "../components/MarkPaidModal";
 
 function StockTable({
   rows,
@@ -29,6 +31,7 @@ function StockTable({
   hideParty = false,
   onSelect,
   onEdit,
+  onMarkPaid,
   nowMs,
 }: {
   rows: StockRow[];
@@ -36,6 +39,7 @@ function StockTable({
   hideParty?: boolean;
   onSelect: (row: StockRow) => void;
   onEdit: (row: StockRow) => void;
+  onMarkPaid: (row: StockRow) => void;
   nowMs: number;
 }) {
   return (
@@ -78,6 +82,14 @@ function StockTable({
                       Remnant
                     </span>
                   )}
+                  {row.paid_at && (
+                    <span
+                      title={`Paid on ${new Date(row.paid_at).toLocaleDateString()}${row.payment_note ? ` · ${row.payment_note}` : ""}`}
+                      className="ml-1.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold bg-ok-soft text-ok"
+                    >
+                      Paid
+                    </span>
+                  )}
                 </td>
                 {!hideItem && <td className="py-2.5 pr-3 font-medium">{row.item_description}</td>}
                 {!hideParty && <td className="py-2.5 pr-3 text-muted">{row.party_name || "—"}</td>}
@@ -107,13 +119,24 @@ function StockTable({
                   {row.unit_quantity ? `${row.unit_quantity} T/B` : "—"}
                 </td>
                 <td className="py-2.5 pr-4 text-right whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => onEdit(row)}
-                    className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
-                  >
-                    Edit
-                  </button>
+                  <span className="inline-flex items-center gap-1.5">
+                    {!row.paid_at && (
+                      <button
+                        type="button"
+                        onClick={() => onMarkPaid(row)}
+                        className="rounded-md border border-ok/30 bg-ok-soft px-2 py-1 text-[11px] font-medium text-ok hover:opacity-85 transition-opacity"
+                      >
+                        {row.is_active ? "Pay" : "Mark Paid"}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onEdit(row)}
+                      className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
+                    >
+                      Edit
+                    </button>
+                  </span>
                 </td>
               </tr>
             );
@@ -134,6 +157,7 @@ export default function DashboardPage() {
   const [salesFrom, setSalesFrom] = useState("");
   const [salesTo, setSalesTo] = useState("");
   const [salesStatus, setSalesStatus] = useState<"all" | "active" | "voided">("all");
+  const [hideSettledSales, setHideSettledSales] = useState(false);
   const [showSoldOut, setShowSoldOut] = useState(false);
   const [showChart, setShowChart] = useState(true);
   const [hideRemnants, setHideRemnants] = useState(false);
@@ -141,6 +165,8 @@ export default function DashboardPage() {
   const [salesShown, setSalesShown] = useState(SALES_PAGE_SIZE);
   const [voidingId, setVoidingId] = useState<string | null>(null);
   const [voidTarget, setVoidTarget] = useState<{ id: string; code: string } | null>(null);
+  const [markingPaidParcel, setMarkingPaidParcel] = useState<StockRow | null>(null);
+  const [unmarkTarget, setUnmarkTarget] = useState<StockRow | null>(null);
   const [actionMessage, setActionMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [editingParcel, setEditingParcel] = useState<StockRow | null>(null);
@@ -212,6 +238,27 @@ export default function DashboardPage() {
     setVoidTarget(null);
   }
 
+  async function executeUnmarkPaid(parcel: StockRow, editPassword: string) {
+    setActionMessage(null);
+    const res = await fetch(`/api/parcels/${parcel.id}/pay`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-edit-password": editPassword,
+      },
+      body: JSON.stringify({ paid: false }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setActionMessage({ type: "success", text: `GR ${parcel.gr_number} unmarked as paid.` });
+      loadStock();
+      loadSales();
+    } else {
+      setActionMessage({ type: "error", text: data.error || "Failed to unmark paid." });
+    }
+    setUnmarkTarget(null);
+  }
+
   const nowMs = lastUpdated ? lastUpdated.getTime() : 0;
   const tzOffsetMinutes = lastUpdated ? lastUpdated.getTimezoneOffset() : 0;
   const q = search.trim().toLowerCase();
@@ -232,16 +279,17 @@ export default function DashboardPage() {
 
   const filteredSales = useMemo(
     () =>
-      sales.filter((s) =>
-        matchesSalesFilters(s, {
+      sales.filter((s) => {
+        if (hideSettledSales && s.parcel_settled) return false;
+        return matchesSalesFilters(s, {
           q: search,
           from: salesFrom,
           to: salesTo,
           status: salesStatus,
           tzOffsetMinutes,
-        })
-      ),
-    [sales, search, salesFrom, salesTo, salesStatus, tzOffsetMinutes]
+        });
+      }),
+    [sales, hideSettledSales, search, salesFrom, salesTo, salesStatus, tzOffsetMinutes]
   );
 
   const filteredSalesTotals = useMemo(
@@ -278,7 +326,19 @@ export default function DashboardPage() {
         : allPendingStock,
     [allPendingStock, hideRemnants]
   );
-  const soldOutStock = useMemo(() => filteredStock.filter((s) => !s.is_active), [filteredStock]);
+  // Completely sold + paid purchases move out of the normal Dashboard into /settled.
+  const settledStockCount = useMemo(
+    () => stock.filter((s) => isSettledRow(s)).length,
+    [stock]
+  );
+  const unpaidSoldOutStock = useMemo(
+    () => filteredStock.filter((s) => !s.is_active && !s.paid_at),
+    [filteredStock]
+  );
+  const dashboardStock = useMemo(
+    () => filteredStock.filter((s) => !isSettledRow(s)),
+    [filteredStock]
+  );
 
   const visibleSales = filteredSales.slice(0, salesShown);
   const firstLine = useMemo(() => {
@@ -313,7 +373,7 @@ export default function DashboardPage() {
   const sellThroughByGroup = useMemo(() => {
     const keyOf = (s: StockRow) => (groupBy === "item" ? s.item_description : s.party_name || "No party");
     const acc = new Map<string, { inH: number; soldH: number }>();
-    for (const s of filteredStock) {
+    for (const s of dashboardStock) {
       const k = keyOf(s);
       const cur = acc.get(k) ?? { inH: 0, soldH: 0 };
       cur.inH += toHundredths(s.quantity_in);
@@ -325,7 +385,7 @@ export default function DashboardPage() {
       pctMap.set(k, v.inH > 0 ? Math.round((v.soldH / v.inH) * 100) : 0);
     }
     return pctMap;
-  }, [filteredStock, groupBy]);
+  }, [dashboardStock, groupBy]);
 
   const itemGroups = useMemo(() => {
     const keyOf = (s: StockRow) => (groupBy === "item" ? s.item_description : s.party_name || "No party");
@@ -418,8 +478,7 @@ export default function DashboardPage() {
             <p className="text-xs font-medium text-muted">Active GR Lots</p>
             <p className="text-2xl font-semibold tabular-nums mt-1">{pendingStock.length}</p>
             <p className="text-xs text-subtle mt-1">
-              {soldOutStock.length} sold out · {itemGroups.length}{" "}
-              {groupBy === "item" ? "items" : "suppliers"}
+              {unpaidSoldOutStock.length} unpaid sold out · {settledStockCount} settled
             </p>
           </div>
 
@@ -540,7 +599,7 @@ export default function DashboardPage() {
                 href="#soldout"
                 className="rounded-md px-2.5 py-1 text-muted hover:bg-soft hover:text-ink transition-colors"
               >
-                Sold Out <span className="text-subtle ml-1">{soldOutStock.length}</span>
+                Sold Out (Unpaid) <span className="text-subtle ml-1">{unpaidSoldOutStock.length}</span>
               </a>
               <a
                 href="#sales"
@@ -548,6 +607,12 @@ export default function DashboardPage() {
               >
                 All Sales <span className="text-subtle ml-1">{filteredSales.length}</span>
               </a>
+              <Link
+                href="/settled"
+                className="rounded-md px-2.5 py-1 text-ok hover:bg-ok-soft transition-colors font-medium"
+              >
+                Settled Archive <span className="ml-1">{settledStockCount} →</span>
+              </Link>
             </div>
             <Link href="/analytics" className="text-accent hover:underline font-medium">
               Full Analytics →
@@ -559,7 +624,7 @@ export default function DashboardPage() {
         {showChart && pendingStock.length > 0 && (
           <StockBreakdownChart
             activeRows={pendingStock}
-            allRows={filteredStock}
+            allRows={dashboardStock}
             groupBy={groupBy}
             onSelectGroup={scrollToGroup}
             compact
@@ -648,6 +713,10 @@ export default function DashboardPage() {
                     setActionMessage(null);
                     setEditingParcel(row);
                   }}
+                  onMarkPaid={(row) => {
+                    setActionMessage(null);
+                    setMarkingPaidParcel(row);
+                  }}
                   nowMs={nowMs}
                 />
               </div>
@@ -670,7 +739,7 @@ export default function DashboardPage() {
           )}
         </section>
 
-        {/* Sold Out Accordion */}
+        {/* Sold Out (Awaiting Payment) Accordion */}
         <section id="soldout" className="scroll-mt-20 rounded-xl border bg-surface overflow-hidden">
           <button
             type="button"
@@ -679,26 +748,36 @@ export default function DashboardPage() {
           >
             <span className="flex items-center gap-2">
               <span className="text-xs text-muted">{showSoldOut ? "▼" : "▶"}</span>
-              Sold Out Archive
-              <span className="rounded-full bg-soft px-2 py-0.5 text-xs font-medium text-muted">
-                {soldOutStock.length}
+              Sold Out — Awaiting Payment
+              <span className="rounded-full bg-warn-soft px-2 py-0.5 text-xs font-medium text-warn">
+                {unpaidSoldOutStock.length}
               </span>
             </span>
             <span className="text-xs font-normal text-muted">
-              {showSoldOut ? "Collapse" : "Expand"}
+              {showSoldOut ? "Collapse" : "Mark paid to move to Settled Archive"}
             </span>
           </button>
           {showSoldOut && (
             <div className="border-t border-line">
-              {soldOutStock.length === 0 ? (
-                <p className="text-center text-muted py-6 text-sm">No sold-out GR numbers.</p>
+              {unpaidSoldOutStock.length === 0 ? (
+                <p className="text-center text-muted py-6 text-sm">
+                  All sold-out purchases have been paid and moved to{" "}
+                  <Link href="/settled" className="text-accent underline">
+                    Settled Archive
+                  </Link>
+                  .
+                </p>
               ) : (
                 <StockTable
-                  rows={soldOutStock}
+                  rows={unpaidSoldOutStock}
                   onSelect={(row) => setSelectedParcelId(row.id)}
                   onEdit={(row) => {
                     setActionMessage(null);
                     setEditingParcel(row);
+                  }}
+                  onMarkPaid={(row) => {
+                    setActionMessage(null);
+                    setMarkingPaidParcel(row);
                   }}
                   nowMs={nowMs}
                 />
@@ -783,6 +862,23 @@ export default function DashboardPage() {
                   </button>
                 ))}
               </div>
+
+              {settledStockCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHideSettledSales((v) => !v);
+                    setSalesShown(SALES_PAGE_SIZE);
+                  }}
+                  className={`rounded-lg border px-2.5 py-1 transition-colors ${
+                    hideSettledSales
+                      ? "bg-pill text-pill-ink font-medium"
+                      : "text-muted hover:bg-soft"
+                  }`}
+                >
+                  {hideSettledSales ? "Settled sales hidden" : "Hide settled sales"}
+                </button>
+              )}
 
               {hasSalesFilter && (
                 <button
@@ -937,6 +1033,16 @@ export default function DashboardPage() {
             setActionMessage(null);
             setEditingParcel(row);
           }}
+          onMarkPaid={(row) => {
+            setSelectedParcelId(null);
+            setActionMessage(null);
+            setMarkingPaidParcel(row);
+          }}
+          onUnmarkPaid={(row) => {
+            setSelectedParcelId(null);
+            setActionMessage(null);
+            setUnmarkTarget(row);
+          }}
           onEditSale={(saleId) => {
             setSelectedParcelId(null);
             setActionMessage(null);
@@ -951,6 +1057,29 @@ export default function DashboardPage() {
             loadStock();
             loadSales();
           }}
+        />
+      )}
+
+      {markingPaidParcel && (
+        <MarkPaidModal
+          parcel={markingPaidParcel}
+          allStock={stock}
+          onClose={() => setMarkingPaidParcel(null)}
+          onSaved={(text) => {
+            setActionMessage({ type: "success", text });
+            loadStock();
+            loadSales();
+          }}
+        />
+      )}
+
+      {unmarkTarget && (
+        <EditPasswordGate
+          title={`Unmark Paid — GR ${unmarkTarget.gr_number}`}
+          description="Enter the edit password to clear the paid status for this purchase."
+          confirmLabel="Unmark Paid"
+          onUnlocked={(pw) => executeUnmarkPaid(unmarkTarget, pw)}
+          onClose={() => setUnmarkTarget(null)}
         />
       )}
 

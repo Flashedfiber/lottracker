@@ -19,6 +19,8 @@ export default function GrDetailDrawer({
   defaultShowClose = false,
   onClose,
   onEditParcel,
+  onMarkPaid,
+  onUnmarkPaid,
   onEditSale,
   onViewSlip,
   onClosed,
@@ -29,6 +31,8 @@ export default function GrDetailDrawer({
   defaultShowClose?: boolean;
   onClose: () => void;
   onEditParcel: (parcel: StockRow) => void;
+  onMarkPaid?: (parcel: StockRow) => void;
+  onUnmarkPaid?: (parcel: StockRow) => void;
   onEditSale?: (saleId: string) => void;
   onViewSlip?: (saleId: string) => void;
   onClosed: (message: string) => void;
@@ -129,6 +133,11 @@ export default function GrDetailDrawer({
               >
                 {parcel.is_active ? "Active" : "Sold Out"}
               </span>
+              {parcel.paid_at && (
+                <span className="rounded px-2 py-0.5 text-[11px] font-semibold bg-ok-soft text-ok">
+                  Paid
+                </span>
+              )}
               {remnant && (
                 <span className="rounded px-2 py-0.5 text-[11px] font-medium bg-[#f59e0b]/15 text-[#f59e0b]">
                   Remnant
@@ -181,6 +190,21 @@ export default function GrDetailDrawer({
               {parcel.unit_quantity ? `${parcel.unit_quantity} T/B` : "—"}
             </p>
           </div>
+          <div className="col-span-2 pt-2 border-t border-line flex items-center justify-between gap-2">
+            <div>
+              <p className="text-muted">Purchase Bill Payment</p>
+              <p className="font-medium mt-0.5">
+                {parcel.paid_at ? (
+                  <span className="text-ok">
+                    Paid on {new Date(parcel.paid_at).toLocaleDateString()}
+                    {parcel.payment_note ? ` · ${parcel.payment_note}` : ""}
+                  </span>
+                ) : (
+                  <span className="text-warn">Unpaid</span>
+                )}
+              </p>
+            </div>
+          </div>
         </div>
 
         {/* Stock progress */}
@@ -230,6 +254,26 @@ export default function GrDetailDrawer({
           >
             Edit Parcel
           </button>
+
+          {!parcel.paid_at && onMarkPaid && (
+            <button
+              type="button"
+              onClick={() => onMarkPaid(parcel)}
+              className="border border-ok/30 bg-ok-soft text-ok rounded-lg px-3 py-1.5 text-xs font-medium hover:opacity-85 transition-opacity"
+            >
+              Mark Paid
+            </button>
+          )}
+
+          {parcel.paid_at && onUnmarkPaid && (
+            <button
+              type="button"
+              onClick={() => onUnmarkPaid(parcel)}
+              className="border rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
+            >
+              Unmark Paid
+            </button>
+          )}
 
           {parcel.is_active && (
             <button

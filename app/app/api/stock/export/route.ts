@@ -1,37 +1,39 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { csvEscape } from "@/lib/sales-export";
+import type { StockRow } from "@/lib/stock";
 
-type StockRow = {
-  gr_number: string;
-  item_description: string;
-  received_date: string;
-  quantity_in: number | string;
-  primary_unit: string | null;
-  quantity_sold: number | string;
-  quantity_remaining: number | string;
-  unit_quantity: number | string | null;
-  quantity_unit: string | null;
-  party_name: string | null;
-  bill_number: string | null;
-  is_active: boolean;
-};
+export async function GET(req: NextRequest) {
+  const scope = (req.nextUrl.searchParams.get("scope") ?? "all").trim().toLowerCase();
 
-function csvEscape(value: string | number | null): string {
-  if (value === null || value === undefined) return "";
-  let str = String(value);
-  // Spreadsheet programs may evaluate cells beginning with formula characters,
-  // including when whitespace or control characters precede the formula.
-  if (/^[\u0000-\u0020\uFEFF]*[=+@-]/.test(str)) str = `'${str}`;
-  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
-    return `"${str.replace(/"/g, '""')}"`;
-  }
-  return str;
-}
-
-export async function GET() {
-  const stock: StockRow[] = await prisma.$queryRaw`
-    SELECT * FROM stock_summary
+  const allStock: StockRow[] = await prisma.$queryRaw`
+    SELECT
+      id,
+      gr_number,
+      item_description,
+      received_date,
+      quantity_in,
+      primary_unit,
+      quantity_sold,
+      (quantity_in - quantity_sold) AS quantity_remaining,
+      unit_quantity,
+      quantity_unit,
+      party_name,
+      bill_number,
+      CASE WHEN quantity_in - quantity_sold > 0 THEN true ELSE false END AS is_active,
+      paid_at,
+      payment_note
+    FROM parcels
+    ORDER BY received_date DESC
   `;
+
+  const stock = allStock.filter((row) => {
+    const settled = !row.is_active && Boolean(row.paid_at);
+    if (scope === "settled") return settled;
+    if (scope === "dashboard") return !settled;
+    if (scope === "active") return row.is_active;
+    return true;
+  });
 
   const headers = [
     "GR Number",
@@ -45,6 +47,9 @@ export async function GET() {
     "Quantity Remaining",
     "Taka/Bales",
     "Active",
+    "Paid",
+    "Paid Date",
+    "Payment Note",
   ];
 
   const rows = stock.map((row) =>
@@ -60,11 +65,15 @@ export async function GET() {
       csvEscape(row.quantity_remaining),
       csvEscape(row.unit_quantity),
       csvEscape(row.is_active ? "Yes" : "No"),
+      csvEscape(row.paid_at ? "Yes" : "No"),
+      csvEscape(row.paid_at ? new Date(row.paid_at).toLocaleDateString("en-GB") : ""),
+      csvEscape(row.payment_note),
     ].join(",")
   );
 
   const csv = [headers.join(","), ...rows].join("\n");
-  const filename = `stock_export_${new Date().toISOString().slice(0, 10)}.csv`;
+  const prefix = scope === "settled" ? "settled_purchases" : "stock_export";
+  const filename = `${prefix}_${new Date().toISOString().slice(0, 10)}.csv`;
 
   return new NextResponse(csv, {
     headers: {

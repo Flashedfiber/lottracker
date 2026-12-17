@@ -8,6 +8,8 @@ const ACTION_BADGE: Record<string, { label: string; color: string }> = {
   PARCEL_CREATED: { label: "Inbound", color: "#0ea5e9" },
   PARCEL_UPDATED: { label: "Parcel Edit", color: "#8b5cf6" },
   PARCEL_SHORT_CLOSED: { label: "Short Close", color: "#f59e0b" },
+  PARCEL_MARKED_PAID: { label: "Bill Paid", color: "#10b981" },
+  PARCEL_MARKED_UNPAID: { label: "Bill Unpaid", color: "#f59e0b" },
   SALE_CREATED: { label: "Sale", color: "#10b981" },
   SALE_UPDATED: { label: "Sale Edit", color: "#6366f1" },
   SALE_VOIDED: { label: "Voided", color: "#f43f5e" },

@@ -37,6 +37,8 @@ model parcels {
   primary_unit     String?
   party_name       String?
   bill_number      String?
+  paid_at          DateTime?          @db.Timestamptz(6)
+  payment_note     String?
   outbound_entries outbound_entries[]
 }
 

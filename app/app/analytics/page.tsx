@@ -22,6 +22,8 @@ import EditParcelModal from "../components/EditParcelModal";
 import EditSaleModal from "../components/EditSaleModal";
 import GrDetailDrawer from "../components/GrDetailDrawer";
 import DispatchSlipModal from "../components/DispatchSlipModal";
+import MarkPaidModal from "../components/MarkPaidModal";
+import EditPasswordGate from "../components/EditPasswordGate";
 
 const REMNANT_THRESHOLDS = [5, 10, 25];
 
@@ -40,6 +42,8 @@ export default function AnalyticsPage() {
 
   const [drawerState, setDrawerState] = useState<{ id: string; openClose: boolean } | null>(null);
   const [editingParcel, setEditingParcel] = useState<StockRow | null>(null);
+  const [markingPaidParcel, setMarkingPaidParcel] = useState<StockRow | null>(null);
+  const [unmarkTarget, setUnmarkTarget] = useState<StockRow | null>(null);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
   const [slipSaleId, setSlipSaleId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
@@ -532,6 +536,16 @@ export default function AnalyticsPage() {
             setStatusMsg(null);
             setEditingParcel(row);
           }}
+          onMarkPaid={(row) => {
+            setDrawerState(null);
+            setStatusMsg(null);
+            setMarkingPaidParcel(row);
+          }}
+          onUnmarkPaid={(row) => {
+            setDrawerState(null);
+            setStatusMsg(null);
+            setUnmarkTarget(row);
+          }}
           onEditSale={(saleId) => {
             setDrawerState(null);
             setStatusMsg(null);
@@ -574,6 +588,42 @@ export default function AnalyticsPage() {
         <DispatchSlipModal
           saleLines={slipSaleLines}
           onClose={() => setSlipSaleId(null)}
+        />
+      )}
+
+      {markingPaidParcel && (
+        <MarkPaidModal
+          parcel={markingPaidParcel}
+          allStock={stock}
+          onClose={() => setMarkingPaidParcel(null)}
+          onSaved={(msg) => {
+            setStatusMsg(msg);
+            loadAll();
+          }}
+        />
+      )}
+
+      {unmarkTarget && (
+        <EditPasswordGate
+          title={`Unmark Paid — GR ${unmarkTarget.gr_number}`}
+          description="Enter the edit password to clear the paid status for this purchase."
+          confirmLabel="Unmark Paid"
+          onUnlocked={async (pw) => {
+            const res = await fetch(`/api/parcels/${unmarkTarget.id}/pay`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                "x-edit-password": pw,
+              },
+              body: JSON.stringify({ paid: false }),
+            });
+            if (res.ok) {
+              setStatusMsg(`GR ${unmarkTarget.gr_number} unmarked as paid.`);
+              loadAll();
+            }
+            setUnmarkTarget(null);
+          }}
+          onClose={() => setUnmarkTarget(null)}
         />
       )}
     </main>

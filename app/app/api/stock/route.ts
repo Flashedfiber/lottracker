@@ -17,7 +17,9 @@ export async function GET() {
       quantity_unit,
       party_name,
       bill_number,
-      CASE WHEN quantity_in - quantity_sold > 0 THEN true ELSE false END AS is_active
+      CASE WHEN quantity_in - quantity_sold > 0 THEN true ELSE false END AS is_active,
+      paid_at,
+      payment_note
     FROM parcels
     ORDER BY received_date DESC
   `;

@@ -12,6 +12,8 @@ export type StockRow = {
   party_name: string | null;
   bill_number: string | null;
   is_active: boolean;
+  paid_at: string | null;
+  payment_note: string | null;
 };
 
 export type SaleRow = {
@@ -28,6 +30,7 @@ export type SaleRow = {
   buyer_ref: string | null;
   sold_date: string;
   voided_at: string | null;
+  parcel_settled?: boolean;
 };
 
 export const CHART_COLORS = [
@@ -154,6 +157,10 @@ export function sumSalesByUnit(rows: SaleRow[], includeVoided = false): Record<s
 export function isRemnantRow(row: StockRow, threshold = DEFAULT_REMNANT_THRESHOLD): boolean {
   if (!row.is_active || threshold <= 0) return false;
   return toHundredths(row.quantity_remaining) <= Math.round(threshold * 100);
+}
+
+export function isSettledRow(row: StockRow): boolean {
+  return !row.is_active && Boolean(row.paid_at);
 }
 
 export type AgeBucketId = "0-30" | "31-60" | "61-90" | "90+";
