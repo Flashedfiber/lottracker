@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { formatHundredths, toHundredths } from "@/lib/stock";
+import SearchableSelect, { SelectOption } from "../components/SearchableSelect";
 
 type ActiveParcel = {
   gr_number: string;
@@ -23,6 +24,7 @@ export default function OutboundPage() {
   const [buyerRef, setBuyerRef] = useState("");
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [openIdx, setOpenIdx] = useState<number | null>(null);
+  const [grHighlight, setGrHighlight] = useState(0);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
@@ -67,28 +69,123 @@ export default function OutboundPage() {
   const update = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
-  const supplierNames = Array.from(
-    new Set(parcels.map((p) => p.party_name).filter((n): n is string => !!n))
-  ).sort((a, b) => a.localeCompare(b));
-  const itemNames = Array.from(new Set(parcels.map((p) => p.item_description))).sort((a, b) =>
-    a.localeCompare(b)
+  const outboundPartyOptions: SelectOption[] = useMemo(
+    () => outboundParties.map((name) => ({ value: name, label: name })),
+    [outboundParties]
   );
 
-  const chosen = new Set(lines.map((l) => l.gr).filter(Boolean));
+  // Parcels available to line i (excludes GRs already selected on other lines).
+  function availableParcelsFor(i: number): ActiveParcel[] {
+    const chosenElsewhere = new Set(
+      lines.filter((_, idx) => idx !== i).map((l) => l.gr).filter(Boolean)
+    );
+    return parcels.filter((p) => !chosenElsewhere.has(p.gr_number));
+  }
+
+  // Items that currently have active stock (narrowed by selected supplier on this line if set).
+  function itemOptionsFor(i: number): SelectOption[] {
+    const avail = availableParcelsFor(i);
+    const party = lines[i].party;
+    const relevant = party ? avail.filter((p) => p.party_name === party) : avail;
+
+    const map = new Map<string, { count: number; remH: number; unit: string }>();
+    for (const p of relevant) {
+      const cur = map.get(p.item_description) ?? {
+        count: 0,
+        remH: 0,
+        unit: p.primary_unit || "",
+      };
+      cur.count += 1;
+      cur.remH += toHundredths(p.quantity_remaining);
+      map.set(p.item_description, cur);
+    }
+
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, m]) => ({
+        value: name,
+        label: name,
+        sublabel: `${m.count} GR · ${formatHundredths(m.remH)} ${m.unit}`.trim(),
+      }));
+  }
+
+  // Suppliers that actually have active stock for the currently selected item on line i!
+  function supplierOptionsFor(i: number): SelectOption[] {
+    const avail = availableParcelsFor(i);
+    const item = lines[i].item;
+    const relevant = item ? avail.filter((p) => p.item_description === item) : avail;
+
+    const map = new Map<string, { count: number; remH: number; unit: string }>();
+    for (const p of relevant) {
+      if (!p.party_name) continue;
+      const cur = map.get(p.party_name) ?? {
+        count: 0,
+        remH: 0,
+        unit: p.primary_unit || "",
+      };
+      cur.count += 1;
+      cur.remH += toHundredths(p.quantity_remaining);
+      map.set(p.party_name, cur);
+    }
+
+    return Array.from(map.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, m]) => ({
+        value: name,
+        label: name,
+        sublabel: `${m.count} GR · ${formatHundredths(m.remH)} ${m.unit}`.trim(),
+      }));
+  }
 
   function optionsFor(i: number) {
+    const avail = availableParcelsFor(i);
     const q = lines[i].text.trim().toLowerCase();
-    return parcels.filter((p) => {
-      if (chosen.has(p.gr_number) && lines[i].gr !== p.gr_number) return false;
+    return avail.filter((p) => {
       if (lines[i].item && p.item_description !== lines[i].item) return false;
       if (lines[i].party && p.party_name !== lines[i].party) return false;
       if (!q) return true;
       return (
         p.gr_number.toLowerCase().includes(q) ||
         p.item_description.toLowerCase().includes(q) ||
+        (p.party_name || "").toLowerCase().includes(q) ||
         (p.bill_number || "").toLowerCase().includes(q)
       );
     });
+  }
+
+  function handleItemChange(i: number, nextItem: string) {
+    const avail = availableParcelsFor(i);
+    const currentParty = lines[i].party;
+    // Keep supplier only if they still have active stock for the newly selected item.
+    const partyStillHasStock =
+      !nextItem ||
+      !currentParty ||
+      avail.some((p) => p.item_description === nextItem && p.party_name === currentParty);
+
+    update(i, {
+      item: nextItem,
+      party: partyStillHasStock ? currentParty : "",
+      gr: "",
+      text: "",
+    });
+    setOpenIdx(null);
+  }
+
+  function handleSupplierChange(i: number, nextParty: string) {
+    const avail = availableParcelsFor(i);
+    const currentItem = lines[i].item;
+    const itemStillHasStock =
+      !nextParty ||
+      !currentItem ||
+      avail.some((p) => p.party_name === nextParty && p.item_description === currentItem);
+
+    update(i, {
+      party: nextParty,
+      item: itemStillHasStock ? currentItem : "",
+      gr: "",
+      text: "",
+    });
+    setOpenIdx(null);
   }
 
   const ready =
@@ -183,18 +280,14 @@ export default function OutboundPage() {
                 <label className="block text-xs font-medium text-muted mb-1.5">
                   Outbound Party <span className="text-subtle font-normal">(buyer, optional)</span>
                 </label>
-                <select
+                <SearchableSelect
+                  options={outboundPartyOptions}
                   value={outboundParty}
-                  onChange={(e) => setOutboundParty(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                >
-                  <option value="">Select outbound buyer</option>
-                  {outboundParties.map((party) => (
-                    <option key={party} value={party}>
-                      {party}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setOutboundParty}
+                  placeholder="Type or select outbound buyer..."
+                  emptyLabel="No outbound buyer"
+                  noMatchesText="No matching outbound buyer."
+                />
                 <p className="mt-1 text-[11px] text-subtle">
                   Missing buyer?{" "}
                   <Link href="/parties?type=outbound" className="text-accent hover:underline">
@@ -227,6 +320,10 @@ export default function OutboundPage() {
             {lines.map((line, i) => {
               const p = parcels.find((x) => x.gr_number === line.gr);
               const opts = openIdx === i ? optionsFor(i) : [];
+              const itemOpts = itemOptionsFor(i);
+              const supplierOpts = supplierOptionsFor(i);
+              const activeGrIdx = opts.length === 0 ? -1 : Math.min(grHighlight, opts.length - 1);
+
               return (
                 <section key={i} className="rounded-xl border bg-surface p-4 space-y-3.5">
                   <div className="flex items-center justify-between border-b border-line pb-2">
@@ -249,43 +346,48 @@ export default function OutboundPage() {
 
                   <div className="grid sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-muted mb-1">Filter by Item</label>
-                      <select
+                      <label className="block text-xs font-medium text-muted mb-1">
+                        Filter by Item
+                      </label>
+                      <SearchableSelect
+                        options={itemOpts}
                         value={line.item}
-                        onChange={(e) => {
-                          update(i, { item: e.target.value, gr: "", text: "" });
-                          setOpenIdx(null);
-                        }}
-                        className="w-full border rounded-lg px-3 py-2 text-xs"
-                      >
-                        <option value="">All items</option>
-                        {itemNames.map((n) => (
-                          <option key={n} value={n}>
-                            {n}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => handleItemChange(i, val)}
+                        placeholder="Type or select item..."
+                        emptyLabel="All items in stock"
+                        noMatchesText="No matching items in stock."
+                      />
                     </div>
 
                     <div>
                       <label className="block text-xs font-medium text-muted mb-1">
-                        Filter by Supplier
+                        Filter by Supplier{" "}
+                        {line.item && (
+                          <span className="text-subtle font-normal">
+                            ({supplierOpts.length} with stock)
+                          </span>
+                        )}
                       </label>
-                      <select
+                      <SearchableSelect
+                        options={supplierOpts}
                         value={line.party}
-                        onChange={(e) => {
-                          update(i, { party: e.target.value, gr: "", text: "" });
-                          setOpenIdx(null);
-                        }}
-                        className="w-full border rounded-lg px-3 py-2 text-xs"
-                      >
-                        <option value="">All suppliers</option>
-                        {supplierNames.map((n) => (
-                          <option key={n} value={n}>
-                            {n}
-                          </option>
-                        ))}
-                      </select>
+                        onChange={(val) => handleSupplierChange(i, val)}
+                        placeholder={
+                          line.item
+                            ? `Type or select ${line.item} supplier...`
+                            : "Type or select supplier..."
+                        }
+                        emptyLabel={
+                          line.item
+                            ? `All suppliers with ${line.item} (${supplierOpts.length})`
+                            : "All suppliers in stock"
+                        }
+                        noMatchesText={
+                          line.item
+                            ? `No suppliers with active ${line.item} stock.`
+                            : "No matching suppliers in stock."
+                        }
+                      />
                     </div>
                   </div>
 
@@ -294,29 +396,89 @@ export default function OutboundPage() {
                       <label className="block text-xs font-medium text-muted mb-1">
                         GR Number <span className="text-danger">*</span>
                       </label>
-                      <input
-                        type="text"
-                        required
-                        value={line.text}
-                        onChange={(e) => {
-                          update(i, { text: e.target.value, gr: "" });
-                          setOpenIdx(i);
-                        }}
-                        onFocus={() => setOpenIdx(i)}
-                        placeholder="Search GR Number, Item, or Bill No..."
-                        className="w-full border rounded-lg px-3 py-2 text-sm font-mono"
-                        autoComplete="off"
-                      />
+                      <div className="relative">
+                        <input
+                          type="text"
+                          required
+                          value={line.text}
+                          onChange={(e) => {
+                            update(i, { text: e.target.value, gr: "" });
+                            setOpenIdx(i);
+                            setGrHighlight(0);
+                          }}
+                          onFocus={() => {
+                            setOpenIdx(i);
+                            setGrHighlight(0);
+                          }}
+                          onKeyDown={(e) => {
+                            if (openIdx !== i) {
+                              if (e.key === "ArrowDown") {
+                                e.preventDefault();
+                                setOpenIdx(i);
+                                setGrHighlight(0);
+                              }
+                              return;
+                            }
+                            if (e.key === "ArrowDown") {
+                              e.preventDefault();
+                              if (opts.length > 0) setGrHighlight((h) => (h + 1) % opts.length);
+                            } else if (e.key === "ArrowUp") {
+                              e.preventDefault();
+                              if (opts.length > 0) setGrHighlight((h) => (h - 1 + opts.length) % opts.length);
+                            } else if (e.key === "Enter" && activeGrIdx >= 0 && opts[activeGrIdx]) {
+                              e.preventDefault();
+                              const picked = opts[activeGrIdx];
+                              update(i, {
+                                gr: picked.gr_number,
+                                text: picked.gr_number,
+                                item: line.item || picked.item_description,
+                                party: line.party || picked.party_name || "",
+                              });
+                              setOpenIdx(null);
+                            } else if (e.key === "Escape") {
+                              e.preventDefault();
+                              setOpenIdx(null);
+                            }
+                          }}
+                          placeholder="Type or select GR Number, Item, or Bill No..."
+                          className="w-full border rounded-lg pl-3 pr-9 py-2 text-sm font-mono"
+                          autoComplete="off"
+                        />
+                        {line.text && (
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            aria-label="Clear GR"
+                            onClick={() => {
+                              update(i, { gr: "", text: "" });
+                              setOpenIdx(i);
+                              setGrHighlight(0);
+                            }}
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted hover:text-ink px-1"
+                          >
+                            ✕
+                          </button>
+                        )}
+                      </div>
                       {openIdx === i && opts.length > 0 && (
                         <ul className="absolute z-20 mt-1 w-full bg-menu border rounded-xl max-h-64 overflow-y-auto shadow-xl divide-y divide-line">
-                          {opts.map((o) => (
+                          {opts.map((o, idx) => (
                             <li
                               key={o.gr_number}
-                              onClick={() => {
-                                update(i, { gr: o.gr_number, text: o.gr_number });
+                              onMouseEnter={() => setGrHighlight(idx)}
+                              onMouseDown={(e) => {
+                                e.preventDefault();
+                                update(i, {
+                                  gr: o.gr_number,
+                                  text: o.gr_number,
+                                  item: line.item || o.item_description,
+                                  party: line.party || o.party_name || "",
+                                });
                                 setOpenIdx(null);
                               }}
-                              className="px-3 py-2.5 cursor-pointer hover:bg-soft text-xs transition-colors"
+                              className={`px-3 py-2.5 cursor-pointer text-xs transition-colors ${
+                                idx === activeGrIdx ? "bg-soft" : "hover:bg-soft"
+                              }`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span>

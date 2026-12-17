@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import SearchableSelect, { SelectOption } from "../components/SearchableSelect";
 
 export default function InboundPage() {
   const [grNumber, setGrNumber] = useState("");
@@ -32,6 +33,21 @@ export default function InboundPage() {
       .then((data: unknown) => setItems(Array.isArray(data) ? data : []))
       .catch(() => setItems([]));
   }, []);
+
+  const partyOptions: SelectOption[] = useMemo(
+    () => parties.map((p) => ({ value: p, label: p })),
+    [parties]
+  );
+
+  const itemOptions: SelectOption[] = useMemo(
+    () =>
+      items.map((item) => ({
+        value: item.name,
+        label: item.name,
+        sublabel: item.default_unit ? item.default_unit : undefined,
+      })),
+    [items]
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -147,18 +163,14 @@ export default function InboundPage() {
                 <label className="block text-xs font-medium text-muted mb-1.5">
                   Inbound Party <span className="text-subtle font-normal">(supplier, optional)</span>
                 </label>
-                <select
+                <SearchableSelect
+                  options={partyOptions}
                   value={partyName}
-                  onChange={(e) => setPartyName(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                >
-                  <option value="">No supplier party</option>
-                  {parties.map((party) => (
-                    <option key={party} value={party}>
-                      {party}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setPartyName}
+                  placeholder="Type or select inbound supplier..."
+                  emptyLabel="No supplier party"
+                  noMatchesText="No matching inbound supplier."
+                />
                 <p className="mt-1 text-[11px] text-subtle">
                   Missing supplier?{" "}
                   <Link href="/parties?type=inbound" className="text-accent hover:underline">
@@ -192,24 +204,18 @@ export default function InboundPage() {
               <label className="block text-xs font-medium text-muted mb-1.5">
                 Item / Quality <span className="text-danger">*</span>
               </label>
-              <select
+              <SearchableSelect
                 required
+                options={itemOptions}
                 value={itemDescription}
-                onChange={(e) => {
-                  const name = e.target.value;
+                onChange={(name) => {
                   setItemDescription(name);
                   const unit = items.find((i) => i.name === name)?.default_unit;
                   if (unit) setPrimaryUnit(unit);
                 }}
-                className="w-full border rounded-lg px-3 py-2 text-sm"
-              >
-                <option value="">Select preset item</option>
-                {items.map((item) => (
-                  <option key={item.name} value={item.name}>
-                    {item.name}
-                  </option>
-                ))}
-              </select>
+                placeholder="Type or select preset item..."
+                noMatchesText="No matching item. Add it on the Items page first."
+              />
               <p className="mt-1 text-[11px] text-subtle">
                 Not listed?{" "}
                 <Link href="/items" className="text-accent hover:underline">
@@ -239,16 +245,16 @@ export default function InboundPage() {
                 <label className="block text-xs font-medium text-muted mb-1.5">
                   Primary Unit <span className="text-danger">*</span>
                 </label>
-                <select
+                <SearchableSelect
                   required
+                  options={[
+                    { value: "meters", label: "Meters" },
+                    { value: "pieces", label: "Pieces" },
+                  ]}
                   value={primaryUnit}
-                  onChange={(e) => setPrimaryUnit(e.target.value)}
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
-                >
-                  <option value="">Select unit</option>
-                  <option value="meters">Meters</option>
-                  <option value="pieces">Pieces</option>
-                </select>
+                  onChange={setPrimaryUnit}
+                  placeholder="Type or select unit..."
+                />
               </div>
 
               <div>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { SaleRow, toDateInputValue } from "@/lib/stock";
 import EditPasswordGate from "./EditPasswordGate";
+import SearchableSelect from "./SearchableSelect";
 
 export default function EditSaleModal({
   saleLines,
@@ -168,18 +169,13 @@ export default function EditSaleModal({
 
           <div>
             <label className="block text-xs font-medium mb-1">Outbound Party (Buyer, optional)</label>
-            <select
+            <SearchableSelect
+              options={partyOptions.map((party) => ({ value: party, label: party }))}
               value={outboundParty}
-              onChange={(e) => setOutboundParty(e.target.value)}
-              className="w-full border rounded-lg px-3 py-1.5"
-            >
-              <option value="">No outbound party</option>
-              {partyOptions.map((party) => (
-                <option key={party} value={party}>
-                  {party}
-                </option>
-              ))}
-            </select>
+              onChange={setOutboundParty}
+              placeholder="Type or select outbound buyer..."
+              emptyLabel="No outbound party"
+            />
           </div>
 
           <div>

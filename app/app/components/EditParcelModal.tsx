@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { StockRow, toDateInputValue } from "@/lib/stock";
 import EditPasswordGate from "./EditPasswordGate";
+import SearchableSelect from "./SearchableSelect";
 
 type ItemOption = { name: string; default_unit: string | null };
 
@@ -147,34 +148,28 @@ export default function EditParcelModal({
 
           <div>
             <label className="block text-xs font-medium mb-1">Item</label>
-            <select
+            <SearchableSelect
               required
+              options={itemList.map((item) => ({
+                value: item.name,
+                label: item.name,
+                sublabel: item.default_unit || undefined,
+              }))}
               value={itemDescription}
-              onChange={(e) => setItemDescription(e.target.value)}
-              className="w-full border rounded-lg px-3 py-1.5"
-            >
-              {itemList.map((item) => (
-                <option key={item.name} value={item.name}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
+              onChange={setItemDescription}
+              placeholder="Type or select item..."
+            />
           </div>
 
           <div>
             <label className="block text-xs font-medium mb-1">Party Name (optional)</label>
-            <select
+            <SearchableSelect
+              options={partyList.map((party) => ({ value: party, label: party }))}
               value={partyName}
-              onChange={(e) => setPartyName(e.target.value)}
-              className="w-full border rounded-lg px-3 py-1.5"
-            >
-              <option value="">No party</option>
-              {partyList.map((party) => (
-                <option key={party} value={party}>
-                  {party}
-                </option>
-              ))}
-            </select>
+              onChange={setPartyName}
+              placeholder="Type or select inbound supplier..."
+              emptyLabel="No party"
+            />
           </div>
 
           <div>
