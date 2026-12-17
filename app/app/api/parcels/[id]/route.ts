@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { logChange } from "@/lib/changelog";
 
 const QTY = /^\d+(\.\d{1,2})?$/;
 
@@ -56,11 +57,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   let partyCanonical: string | null = null;
   if (cleanPartyName) {
     const party = await prisma.$queryRaw<{ name: string }[]>`
-      SELECT name FROM parties WHERE lower(name) = lower(${cleanPartyName})
+      SELECT name FROM parties WHERE party_type = 'inbound' AND lower(name) = lower(${cleanPartyName})
     `;
     if (party.length === 0) {
       return NextResponse.json(
-        { error: `Party "${cleanPartyName}" is not in the party list. Add it on the Parties page first.` },
+        { error: `Inbound party "${cleanPartyName}" is not in the party list. Add it on the Parties page first.` },
         { status: 400 }
       );
     }
@@ -69,8 +70,26 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 
   try {
     const updated = await prisma.$transaction(async (tx) => {
-      const existing = await tx.$queryRaw<{ id: string; quantity_sold: string }[]>`
-        SELECT id, trim_scale(quantity_sold)::text AS quantity_sold
+      const existing = await tx.$queryRaw<
+        {
+          id: string;
+          gr_number: string;
+          item_description: string;
+          quantity_in: string;
+          quantity_sold: string;
+          primary_unit: string | null;
+          unit_quantity: string | null;
+          party_name: string | null;
+          bill_number: string | null;
+          received_date: Date;
+        }[]
+      >`
+        SELECT id, gr_number, item_description,
+               trim_scale(quantity_in)::text AS quantity_in,
+               trim_scale(quantity_sold)::text AS quantity_sold,
+               primary_unit,
+               trim_scale(unit_quantity)::text AS unit_quantity,
+               party_name, bill_number, received_date
         FROM parcels
         WHERE id = ${id}
         FOR UPDATE
@@ -79,28 +98,90 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         throw new ParcelEditError("Parcel not found.", 404);
       }
 
-      const soldAlready = Number(existing[0].quantity_sold);
+      const prev = existing[0];
+      const soldAlready = Number(prev.quantity_sold);
       if (Number(qty) < soldAlready) {
         throw new ParcelEditError(
-          `Quantity In (${qty}) cannot be less than already sold (${existing[0].quantity_sold}).`,
+          `Quantity In (${qty}) cannot be less than already sold (${prev.quantity_sold}).`,
           409
         );
       }
 
-      return tx.parcels.update({
+      const nextReceived = new Date(receivedDate);
+      const nextBill = billNumber || null;
+      const nextUnitQty = unitQuantity ? Number(unitQuantity) : null;
+
+      const saved = await tx.parcels.update({
         where: { id },
         data: {
           gr_number: gr,
           item_description: preset[0].name,
           quantity_in: Number(qty),
           primary_unit: primaryUnit,
-          received_date: new Date(receivedDate),
-          unit_quantity: unitQuantity ? Number(unitQuantity) : null,
+          received_date: nextReceived,
+          unit_quantity: nextUnitQty,
           quantity_unit: unitQuantity ? "taka_bale" : null,
           party_name: partyCanonical,
-          bill_number: billNumber || null,
+          bill_number: nextBill,
         },
       });
+
+      const diffs: string[] = [];
+      if (prev.gr_number !== gr) diffs.push(`GR ${prev.gr_number} -> ${gr}`);
+      if (prev.item_description !== preset[0].name) diffs.push(`item ${prev.item_description} -> ${preset[0].name}`);
+      if (Number(prev.quantity_in) !== Number(qty)) diffs.push(`qty_in ${prev.quantity_in} -> ${qty}`);
+      if (prev.primary_unit !== primaryUnit) diffs.push(`unit ${prev.primary_unit || "none"} -> ${primaryUnit}`);
+      if ((prev.party_name || null) !== partyCanonical) {
+        diffs.push(`party ${prev.party_name || "none"} -> ${partyCanonical || "none"}`);
+      }
+      if ((prev.bill_number || null) !== nextBill) {
+        diffs.push(`bill ${prev.bill_number || "none"} -> ${nextBill || "none"}`);
+      }
+      const prevUnitQtyNum = prev.unit_quantity !== null ? Number(prev.unit_quantity) : null;
+      if (prevUnitQtyNum !== nextUnitQty) {
+        diffs.push(`taka/bales ${prev.unit_quantity ?? "none"} -> ${unitQuantity || "none"}`);
+      }
+      const prevDateStr = prev.received_date.toISOString().slice(0, 10);
+      const nextDateStr = nextReceived.toISOString().slice(0, 10);
+      if (prevDateStr !== nextDateStr) {
+        diffs.push(`received_date ${prevDateStr} -> ${nextDateStr}`);
+      }
+
+      await logChange(tx, {
+        action: "PARCEL_UPDATED",
+        entityType: "parcel",
+        entityId: id,
+        entityRef: gr,
+        summary:
+          diffs.length > 0
+            ? `Edited parcel GR ${gr}: ${diffs.join(", ")}`
+            : `Saved parcel GR ${gr} (no field changes)`,
+        details: {
+          changes: diffs,
+          before: {
+            gr_number: prev.gr_number,
+            item_description: prev.item_description,
+            quantity_in: prev.quantity_in,
+            primary_unit: prev.primary_unit,
+            party_name: prev.party_name,
+            bill_number: prev.bill_number,
+            unit_quantity: prev.unit_quantity,
+            received_date: prevDateStr,
+          },
+          after: {
+            gr_number: gr,
+            item_description: preset[0].name,
+            quantity_in: qty,
+            primary_unit: primaryUnit,
+            party_name: partyCanonical,
+            bill_number: nextBill,
+            unit_quantity: unitQuantity || null,
+            received_date: nextDateStr,
+          },
+        },
+      });
+
+      return saved;
     });
 
     return NextResponse.json({ success: true, parcel: updated });

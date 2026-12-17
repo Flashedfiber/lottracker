@@ -16,11 +16,12 @@ export async function GET(req: NextRequest) {
     "Sale Date",
     "GR Number",
     "Item Description",
-    "Party Name",
+    "Supplier Party",
     "Bill Number",
     "Qty Sold",
     "Unit",
-    "Buyer / Ref",
+    "Buyer Party",
+    "Buyer / Invoice Ref",
     "Status",
   ];
 
@@ -34,6 +35,7 @@ export async function GET(req: NextRequest) {
       csvEscape(row.bill_number),
       csvEscape(row.quantity_sold),
       csvEscape(row.primary_unit),
+      csvEscape(row.outbound_party_name),
       csvEscape(row.buyer_ref),
       csvEscape(row.voided_at ? "Voided" : "Active"),
     ].join(",")

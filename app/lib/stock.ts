@@ -21,6 +21,7 @@ export type SaleRow = {
   gr_number: string;
   item_description: string;
   party_name: string | null;
+  outbound_party_name: string | null;
   bill_number: string | null;
   quantity_sold: number | string;
   primary_unit: string | null;
@@ -131,6 +132,7 @@ export function matchesSalesFilters(sale: SaleRow, filters: SalesFilterOptions):
       sale.gr_number.toLowerCase().includes(q) ||
       sale.item_description.toLowerCase().includes(q) ||
       (sale.bill_number || "").toLowerCase().includes(q) ||
+      (sale.outbound_party_name || "").toLowerCase().includes(q) ||
       (sale.buyer_ref || "").toLowerCase().includes(q) ||
       (sale.sale_code || "").toLowerCase().includes(q) ||
       (sale.party_name || "").toLowerCase().includes(q);

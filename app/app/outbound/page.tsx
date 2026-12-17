@@ -16,6 +16,8 @@ const emptyLine = (): Line => ({ item: "", party: "", text: "", gr: "", qty: "" 
 
 export default function OutboundPage() {
   const [parcels, setParcels] = useState<ActiveParcel[]>([]);
+  const [outboundParties, setOutboundParties] = useState<string[]>([]);
+  const [outboundParty, setOutboundParty] = useState("");
   const [buyerRef, setBuyerRef] = useState("");
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [openIdx, setOpenIdx] = useState<number | null>(null);
@@ -24,7 +26,7 @@ export default function OutboundPage() {
 
   async function loadParcels() {
     const res = await fetch("/api/parcels/active");
-    setParcels(await res.json());
+    if (res.ok) setParcels(await res.json());
   }
 
   useEffect(() => {
@@ -35,6 +37,18 @@ export default function OutboundPage() {
         if (active) setParcels(data);
       })
       .catch(() => {});
+
+    fetch("/api/parties?type=outbound")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: unknown) => {
+        if (active) {
+          setOutboundParties(
+            Array.isArray(data) ? data.filter((n): n is string => typeof n === "string") : []
+          );
+        }
+      })
+      .catch(() => {});
+
     return () => {
       active = false;
     };
@@ -51,8 +65,12 @@ export default function OutboundPage() {
   const update = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
-  const partyNames = Array.from(new Set(parcels.map((p) => p.party_name).filter((n): n is string => !!n))).sort((a, b) => a.localeCompare(b));
-  const itemNames = Array.from(new Set(parcels.map((p) => p.item_description))).sort((a, b) => a.localeCompare(b));
+  const supplierNames = Array.from(
+    new Set(parcels.map((p) => p.party_name).filter((n): n is string => !!n))
+  ).sort((a, b) => a.localeCompare(b));
+  const itemNames = Array.from(new Set(parcels.map((p) => p.item_description))).sort((a, b) =>
+    a.localeCompare(b)
+  );
 
   const chosen = new Set(lines.map((l) => l.gr).filter(Boolean));
 
@@ -71,7 +89,9 @@ export default function OutboundPage() {
     });
   }
 
-  const ready = buyerRef.trim() !== "" && lines.every((l) => l.gr && l.qty);
+  const ready =
+    (outboundParty.trim() !== "" || buyerRef.trim() !== "") &&
+    lines.every((l) => l.gr && l.qty);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -82,6 +102,7 @@ export default function OutboundPage() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        outboundParty,
         buyerRef,
         lines: lines.map((l) => ({ grNumber: l.gr, quantity: l.qty })),
       }),
@@ -89,7 +110,11 @@ export default function OutboundPage() {
     const data = await res.json();
 
     if (res.ok) {
-      setMessage({ type: "success", text: `Sale ${data.saleCode} logged (${data.lines} item${data.lines > 1 ? "s" : ""}).` });
+      setMessage({
+        type: "success",
+        text: `Sale ${data.saleCode} logged (${data.lines} item${data.lines > 1 ? "s" : ""}).`,
+      });
+      setOutboundParty("");
       setBuyerRef("");
       setLines([emptyLine()]);
       setOpenIdx(null);
@@ -106,12 +131,43 @@ export default function OutboundPage() {
 
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
-          <label className="block text-sm font-medium mb-1">Buyer / Invoice Ref</label>
+          <label className="block text-sm font-medium mb-1">
+            Outbound Party <span className="text-muted font-normal">(buyer, optional)</span>
+          </label>
+          <select
+            value={outboundParty}
+            onChange={(e) => setOutboundParty(e.target.value)}
+            className="w-full border rounded-lg px-3 py-2"
+          >
+            <option value="">Select outbound party</option>
+            {outboundParties.map((party) => (
+              <option key={party} value={party}>
+                {party}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-muted">
+            Not listed?{" "}
+            <a href="/parties?type=outbound" className="underline">
+              Add a new outbound party
+            </a>{" "}
+            first.
+          </p>
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-1">
+            Invoice / Buyer Ref{" "}
+            <span className="text-muted font-normal">
+              ({outboundParty ? "optional" : "required if no party selected"})
+            </span>
+          </label>
           <input
             type="text"
-            required
+            required={!outboundParty}
             value={buyerRef}
             onChange={(e) => setBuyerRef(e.target.value)}
+            placeholder="e.g. Inv 388 or reference note"
             className="w-full border rounded-lg px-3 py-2"
           />
         </div>
@@ -149,13 +205,15 @@ export default function OutboundPage() {
                 >
                   <option value="">All items</option>
                   {itemNames.map((n) => (
-                    <option key={n} value={n}>{n}</option>
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
                   ))}
                 </select>
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-1">Party</label>
+                <label className="block text-sm font-medium mb-1">Supplier Party</label>
                 <select
                   value={line.party}
                   onChange={(e) => {
@@ -164,9 +222,11 @@ export default function OutboundPage() {
                   }}
                   className="w-full border rounded-lg px-3 py-2"
                 >
-                  <option value="">All parties</option>
-                  {partyNames.map((n) => (
-                    <option key={n} value={n}>{n}</option>
+                  <option value="">All suppliers</option>
+                  {supplierNames.map((n) => (
+                    <option key={n} value={n}>
+                      {n}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -199,7 +259,9 @@ export default function OutboundPage() {
                       >
                         <div>
                           <span className="font-medium">{o.gr_number}</span> — {o.item_description}{" "}
-                          <span className="text-muted">({o.quantity_remaining} {o.primary_unit} remaining)</span>
+                          <span className="text-muted">
+                            ({o.quantity_remaining} {o.primary_unit} remaining)
+                          </span>
                         </div>
                         {(o.party_name || o.bill_number) && (
                           <div className="text-xs text-subtle mt-0.5">
@@ -221,7 +283,9 @@ export default function OutboundPage() {
 
               {p && (
                 <p className="text-sm text-subtle">
-                  <span className="font-medium">{p.item_description}</span>{p.party_name ? ` · ${p.party_name}` : ""} · Available: <span className="font-medium">{p.quantity_remaining}</span> {p.primary_unit}
+                  <span className="font-medium">{p.item_description}</span>
+                  {p.party_name ? ` · ${p.party_name}` : ""} · Available:{" "}
+                  <span className="font-medium">{p.quantity_remaining}</span> {p.primary_unit}
                 </p>
               )}
 

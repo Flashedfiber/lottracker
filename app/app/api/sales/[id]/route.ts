@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { logChange } from "@/lib/changelog";
 
 const QTY = /^\d+(\.\d{1,2})?$/;
 
@@ -21,6 +22,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const body = await req.json().catch(() => ({}));
 
   const saleCode = String(body.saleCode ?? "").trim().toUpperCase();
+  const outboundPartyInput = typeof body.outboundParty === "string" ? body.outboundParty.trim() : "";
   const buyerRef = String(body.buyerRef ?? "").trim();
   const soldDate = body.soldDate ? String(body.soldDate).trim() : "";
   const rawLines: LinePatch[] = Array.isArray(body.lines) ? body.lines : [];
@@ -28,8 +30,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   if (!saleCode) {
     return NextResponse.json({ error: "Sale Code is required." }, { status: 400 });
   }
-  if (!buyerRef) {
-    return NextResponse.json({ error: "Buyer / Invoice Ref is required." }, { status: 400 });
+  if (!outboundPartyInput && !buyerRef) {
+    return NextResponse.json(
+      { error: "Select an Outbound Party or enter a Buyer / Invoice Ref." },
+      { status: 400 }
+    );
   }
   if (!soldDate || Number.isNaN(new Date(soldDate).getTime())) {
     return NextResponse.json({ error: "Valid sale date is required." }, { status: 400 });
@@ -49,23 +54,55 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
   }
 
+  let outboundPartyCanonical: string | null = null;
+  if (outboundPartyInput) {
+    const found = await prisma.$queryRaw<{ name: string }[]>`
+      SELECT name FROM parties WHERE party_type = 'outbound' AND lower(name) = lower(${outboundPartyInput})
+    `;
+    if (found.length === 0) {
+      return NextResponse.json(
+        { error: `Outbound party "${outboundPartyInput}" is not in the party list. Add it on the Parties page first.` },
+        { status: 400 }
+      );
+    }
+    outboundPartyCanonical = found[0].name;
+  }
+
   try {
     await prisma.$transaction(async (tx) => {
-      const existingSale = await tx.$queryRaw<{ id: string; voided_at: Date | null }[]>`
-        SELECT id, voided_at FROM sales WHERE id = ${id} FOR UPDATE
+      const existingSale = await tx.$queryRaw<
+        {
+          id: string;
+          sale_code: string;
+          outbound_party_name: string | null;
+          buyer_ref: string | null;
+          sold_date: Date;
+          voided_at: Date | null;
+        }[]
+      >`
+        SELECT id, sale_code, outbound_party_name, buyer_ref, sold_date, voided_at
+        FROM sales
+        WHERE id = ${id}
+        FOR UPDATE
       `;
       if (existingSale.length === 0) {
         throw new SaleEditError("Sale not found.", 404);
       }
-      const isVoided = Boolean(existingSale[0].voided_at);
+      const prev = existingSale[0];
+      const isVoided = Boolean(prev.voided_at);
+      const nextSoldDate = new Date(soldDate);
 
       await tx.$executeRaw`
         UPDATE sales
         SET sale_code = ${saleCode},
-            buyer_ref = ${buyerRef},
-            sold_date = ${new Date(soldDate)}
+            outbound_party_name = ${outboundPartyCanonical},
+            buyer_ref = ${buyerRef || null},
+            sold_date = ${nextSoldDate}
         WHERE id = ${id}
       `;
+
+      const lineChangeDescriptions: string[] = [];
+      const lineChangesDetail: { gr_number: string; before: string; after: string }[] = [];
 
       if (lineUpdates.length > 0) {
         const currentLines = await tx.$queryRaw<
@@ -79,7 +116,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         `;
 
         const currentById = new Map(currentLines.map((c) => [c.id, c]));
-        const changedLines: { lineId: string; parcelId: string; grNumber: string; oldQty: number; newQty: string }[] = [];
+        const changedLines: { lineId: string; parcelId: string; grNumber: string; oldQty: number; oldQtyStr: string; newQty: string }[] = [];
 
         for (const u of lineUpdates) {
           const cur = currentById.get(u.lineId);
@@ -94,6 +131,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
               parcelId: cur.parcel_id,
               grNumber: cur.gr_number,
               oldQty: Number(cur.quantity_sold),
+              oldQtyStr: cur.quantity_sold,
               newQty: u.qty,
             });
           }
@@ -104,7 +142,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             throw new SaleEditError("Voided sale: line quantities are locked.", 409);
           }
 
-          // Lock involved parcels in consistent GR order to avoid deadlocks.
           const parcelIds = Array.from(new Set(changedLines.map((c) => c.parcelId)));
           const lockedParcels = await tx.$queryRaw<
             { id: string; gr_number: string; quantity_in: string; quantity_sold: string }[]
@@ -119,7 +156,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           `;
           const parcelMap = new Map(lockedParcels.map((p) => [p.id, p]));
 
-          // Aggregate delta per parcel in hundredths.
           const deltaByParcel = new Map<string, number>();
           for (const ch of changedLines) {
             const deltaH = Math.round(Number(ch.newQty) * 100) - Math.round(ch.oldQty * 100);
@@ -152,9 +188,53 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             await tx.$executeRaw`
               UPDATE outbound_entries SET quantity_sold = ${ch.newQty}::numeric WHERE id = ${ch.lineId}
             `;
+            lineChangeDescriptions.push(`GR ${ch.grNumber} qty ${ch.oldQtyStr} -> ${ch.newQty}`);
+            lineChangesDetail.push({ gr_number: ch.grNumber, before: ch.oldQtyStr, after: ch.newQty });
           }
         }
       }
+
+      const diffs: string[] = [];
+      if (prev.sale_code !== saleCode) diffs.push(`code ${prev.sale_code} -> ${saleCode}`);
+      if ((prev.outbound_party_name || null) !== outboundPartyCanonical) {
+        diffs.push(`buyer_party ${prev.outbound_party_name || "none"} -> ${outboundPartyCanonical || "none"}`);
+      }
+      if ((prev.buyer_ref || null) !== (buyerRef || null)) {
+        diffs.push(`ref ${prev.buyer_ref || "none"} -> ${buyerRef || "none"}`);
+      }
+      const prevDateStr = prev.sold_date.toISOString().slice(0, 10);
+      const nextDateStr = nextSoldDate.toISOString().slice(0, 10);
+      if (prevDateStr !== nextDateStr) {
+        diffs.push(`sold_date ${prevDateStr} -> ${nextDateStr}`);
+      }
+      diffs.push(...lineChangeDescriptions);
+
+      await logChange(tx, {
+        action: "SALE_UPDATED",
+        entityType: "sale",
+        entityId: id,
+        entityRef: saleCode,
+        summary:
+          diffs.length > 0
+            ? `Edited sale ${saleCode}: ${diffs.join("; ")}`
+            : `Saved sale ${saleCode} (no field changes)`,
+        details: {
+          changes: diffs,
+          before: {
+            sale_code: prev.sale_code,
+            outbound_party_name: prev.outbound_party_name,
+            buyer_ref: prev.buyer_ref,
+            sold_date: prevDateStr,
+          },
+          after: {
+            sale_code: saleCode,
+            outbound_party_name: outboundPartyCanonical,
+            buyer_ref: buyerRef || null,
+            sold_date: nextDateStr,
+          },
+          line_changes: lineChangesDetail,
+        },
+      });
     });
 
     return NextResponse.json({ success: true });

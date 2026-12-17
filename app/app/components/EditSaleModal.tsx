@@ -16,6 +16,8 @@ export default function EditSaleModal({
   const isVoided = Boolean(header.voided_at);
 
   const [saleCode, setSaleCode] = useState(header.sale_code);
+  const [outboundParty, setOutboundParty] = useState(header.outbound_party_name || "");
+  const [outboundParties, setOutboundParties] = useState<string[]>([]);
   const [buyerRef, setBuyerRef] = useState(header.buyer_ref || "");
   const [soldDate, setSoldDate] = useState(toDateInputValue(header.sold_date));
   const [lineQtys, setLineQtys] = useState<Record<string, string>>(() =>
@@ -23,6 +25,23 @@ export default function EditSaleModal({
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/parties?type=outbound")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: unknown) => {
+        if (active) {
+          setOutboundParties(
+            Array.isArray(data) ? data.filter((n): n is string => typeof n === "string") : []
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -39,11 +58,13 @@ export default function EditSaleModal({
 
     const payload: {
       saleCode: string;
+      outboundParty: string;
       buyerRef: string;
       soldDate: string;
       lines?: { lineId: string; quantity: string }[];
     } = {
       saleCode,
+      outboundParty,
       buyerRef,
       soldDate,
     };
@@ -70,6 +91,11 @@ export default function EditSaleModal({
     }
     setSaving(false);
   }
+
+  const partyOptions =
+    !outboundParty || outboundParties.includes(outboundParty)
+      ? outboundParties
+      : [outboundParty, ...outboundParties];
 
   return (
     <div
@@ -121,10 +147,28 @@ export default function EditSaleModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1">Buyer / Invoice Ref</label>
+            <label className="block text-xs font-medium mb-1">Outbound Party (Buyer, optional)</label>
+            <select
+              value={outboundParty}
+              onChange={(e) => setOutboundParty(e.target.value)}
+              className="w-full border rounded-lg px-3 py-1.5"
+            >
+              <option value="">No outbound party</option>
+              {partyOptions.map((party) => (
+                <option key={party} value={party}>
+                  {party}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium mb-1">
+              Invoice / Buyer Ref {!outboundParty && <span className="text-muted">(required)</span>}
+            </label>
             <input
               type="text"
-              required
+              required={!outboundParty}
               value={buyerRef}
               onChange={(e) => setBuyerRef(e.target.value)}
               className="w-full border rounded-lg px-3 py-1.5"
@@ -132,9 +176,7 @@ export default function EditSaleModal({
           </div>
 
           <div className="pt-1">
-            <p className="text-xs font-medium mb-2">
-              Sale Items ({saleLines.length})
-            </p>
+            <p className="text-xs font-medium mb-2">Sale Items ({saleLines.length})</p>
             <div className="space-y-2">
               {saleLines.map((line) => (
                 <div

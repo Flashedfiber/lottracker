@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { logChange } from "@/lib/changelog";
 
 type ItemRow = { name: string; default_unit: string | null };
 
@@ -21,12 +22,29 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Unit must be meters or pieces." }, { status: 400 });
   }
 
-  const inserted = await prisma.$executeRaw`
-    INSERT INTO items (name, default_unit) VALUES (${name}, ${unit})
-    ON CONFLICT DO NOTHING
-  `;
-  if (inserted === 0) {
+  const created = await prisma.$transaction(async (tx) => {
+    const inserted = await tx.$queryRaw<{ id: string; name: string; default_unit: string | null }[]>`
+      INSERT INTO items (name, default_unit)
+      VALUES (${name}, ${unit})
+      ON CONFLICT DO NOTHING
+      RETURNING id, name, default_unit
+    `;
+    if (inserted.length === 0) return null;
+
+    await logChange(tx, {
+      action: "ITEM_ADDED",
+      entityType: "item",
+      entityId: inserted[0].id,
+      entityRef: inserted[0].name,
+      summary: `Added preset item "${inserted[0].name}"${unit ? ` (default unit: ${unit})` : ""}`,
+      details: { name: inserted[0].name, default_unit: unit },
+    });
+
+    return inserted[0];
+  });
+
+  if (!created) {
     return NextResponse.json({ error: `Item "${name}" already exists.` }, { status: 409 });
   }
-  return NextResponse.json({ success: true, name, default_unit: unit });
+  return NextResponse.json({ success: true, name: created.name, default_unit: created.default_unit });
 }

@@ -5,6 +5,8 @@ const cards = [
   { href: "/analytics", title: "Analytics", desc: "Stock charts, aging, sell-through, and trends" },
   { href: "/inbound", title: "Inbound", desc: "Log a newly received parcel" },
   { href: "/outbound", title: "Outbound", desc: "Log a sale against an existing GR number" },
+  { href: "/parties", title: "Parties", desc: "Manage inbound suppliers and outbound buyers" },
+  { href: "/logs", title: "Daily Logs", desc: "Review daily activity and export text logs" },
 ];
 
 export default function Home() {

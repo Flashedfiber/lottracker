@@ -62,17 +62,23 @@ export async function GET(req: NextRequest) {
   ].join("    •    ");
   doc.text(summaryText, marginX + 10, 81);
 
-  const tableRows = sales.map((s) => [
-    s.sale_code,
-    dateKeyInOffset(s.sold_date, filters.tzOffsetMinutes ?? 0),
-    s.gr_number,
-    s.item_description,
-    s.party_name || "—",
-    s.bill_number || "—",
-    `${s.quantity_sold} ${s.primary_unit || ""}`.trim(),
-    s.buyer_ref || "—",
-    s.voided_at ? "Voided" : "Active",
-  ]);
+  const tableRows = sales.map((s) => {
+    const buyerDisplay =
+      s.outbound_party_name && s.buyer_ref
+        ? `${s.outbound_party_name} (${s.buyer_ref})`
+        : s.outbound_party_name || s.buyer_ref || "—";
+    return [
+      s.sale_code,
+      dateKeyInOffset(s.sold_date, filters.tzOffsetMinutes ?? 0),
+      s.gr_number,
+      s.item_description,
+      s.party_name || "—",
+      s.bill_number || "—",
+      `${s.quantity_sold} ${s.primary_unit || ""}`.trim(),
+      buyerDisplay,
+      s.voided_at ? "Voided" : "Active",
+    ];
+  });
 
   if (tableRows.length === 0) {
     doc.setFont("helvetica", "normal");

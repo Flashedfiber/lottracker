@@ -42,7 +42,8 @@ model parcels {
 
 model parties {
   id         String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  name       String   @unique
+  name       String
+  party_type String   @default("inbound")
   created_at DateTime @default(now()) @db.Timestamptz(6)
 }
 
@@ -54,11 +55,25 @@ model items {
 }
 
 model sales {
-  id               String             @id @default(dbgenerated("(gen_random_uuid())::text"))
-  sale_code        String             @unique @default(dbgenerated("('S-'::text || lpad((nextval('sale_code_seq'::regclass))::text, 5, '0'::text))"))
-  buyer_ref        String?
-  sold_date        DateTime           @default(now()) @db.Timestamptz(6)
-  voided_at        DateTime?          @db.Timestamptz(6)
-  created_at       DateTime           @default(now()) @db.Timestamptz(6)
-  outbound_entries outbound_entries[]
+  id                  String             @id @default(dbgenerated("(gen_random_uuid())::text"))
+  sale_code           String             @unique @default(dbgenerated("('S-'::text || lpad((nextval('sale_code_seq'::regclass))::text, 5, '0'::text))"))
+  outbound_party_name String?
+  buyer_ref           String?
+  sold_date           DateTime           @default(now()) @db.Timestamptz(6)
+  voided_at           DateTime?          @db.Timestamptz(6)
+  created_at          DateTime           @default(now()) @db.Timestamptz(6)
+  outbound_entries    outbound_entries[]
+}
+
+model change_logs {
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  action      String
+  entity_type String
+  entity_id   String?
+  entity_ref  String?
+  summary     String
+  details     Json?
+
+  @@index([created_at(sort: Desc)], map: "idx_change_logs_created_at")
 }

@@ -330,7 +330,11 @@ export default function GrDetailDrawer({
                   </div>
 
                   <div className="flex items-center justify-between gap-2 mt-1 text-[11px] text-muted">
-                    <span className="truncate">{line.buyer_ref || "No buyer ref"}</span>
+                    <span className="truncate">
+                      {line.outbound_party_name && line.buyer_ref
+                        ? `${line.outbound_party_name} · ${line.buyer_ref}`
+                        : line.outbound_party_name || line.buyer_ref || "No buyer ref"}
+                    </span>
                     <span className="shrink-0 tabular-nums">
                       Bal: {formatHundredths(line.balanceAfterH)} {line.primary_unit}
                     </span>

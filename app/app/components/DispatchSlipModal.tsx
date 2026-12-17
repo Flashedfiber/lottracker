@@ -26,6 +26,11 @@ export default function DispatchSlipModal({
   const formattedTotal = formatTotals(totals);
   const dateDisplay = new Date(header.sold_date).toLocaleDateString();
 
+  const buyerDisplay =
+    header.outbound_party_name && header.buyer_ref
+      ? `${header.outbound_party_name} (${header.buyer_ref})`
+      : header.outbound_party_name || header.buyer_ref || "—";
+
   function buildWhatsAppText(): string {
     const linesText = saleLines.map(
       (l, idx) =>
@@ -36,7 +41,7 @@ export default function DispatchSlipModal({
     return [
       `*Dispatch Slip — ${header.sale_code}*${isVoided ? " [VOIDED]" : ""}`,
       `Date: ${dateDisplay}`,
-      `Buyer / Ref: ${header.buyer_ref || "—"}`,
+      `Buyer / Ref: ${buyerDisplay}`,
       "",
       ...linesText,
       "",
@@ -87,7 +92,7 @@ export default function DispatchSlipModal({
           <div className="text-xs flex flex-wrap justify-between gap-2 bg-soft/60 rounded-lg px-3 py-2 print:bg-gray-100">
             <div>
               <span className="text-muted print:text-gray-600">Buyer / Invoice Ref: </span>
-              <span className="font-semibold">{header.buyer_ref || "—"}</span>
+              <span className="font-semibold">{buyerDisplay}</span>
             </div>
             <div>
               <span className="text-muted print:text-gray-600">Items: </span>

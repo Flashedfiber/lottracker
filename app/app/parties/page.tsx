@@ -1,26 +1,35 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 
-export default function PartiesPage() {
-  const [parties, setParties] = useState<string[]>([]);
+type PartyType = "inbound" | "outbound";
+type PartyRecord = { id: string; name: string; party_type: PartyType };
+
+function PartiesContent() {
+  const searchParams = useSearchParams();
+  const initialType: PartyType =
+    searchParams.get("type")?.toLowerCase() === "outbound" ? "outbound" : "inbound";
+
+  const [activeType, setActiveType] = useState<PartyType>(initialType);
+  const [allParties, setAllParties] = useState<PartyRecord[]>([]);
   const [name, setName] = useState("");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
-  async function load() {
-    const res = await fetch("/api/parties");
+  const load = useCallback(async () => {
+    const res = await fetch("/api/parties?all=1");
     const data: unknown = res.ok ? await res.json() : [];
-    setParties(Array.isArray(data) ? data.filter((n): n is string => typeof n === "string") : []);
-  }
+    setAllParties(Array.isArray(data) ? (data as PartyRecord[]) : []);
+  }, []);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/parties")
+    fetch("/api/parties?all=1")
       .then((res) => (res.ok ? res.json() : []))
       .then((data: unknown) => {
-        if (active) {
-          setParties(Array.isArray(data) ? data.filter((n): n is string => typeof n === "string") : []);
+        if (active && Array.isArray(data)) {
+          setAllParties(data as PartyRecord[]);
         }
       })
       .catch(() => {});
@@ -29,6 +38,10 @@ export default function PartiesPage() {
     };
   }, []);
 
+  const inboundParties = allParties.filter((p) => p.party_type === "inbound");
+  const outboundParties = allParties.filter((p) => p.party_type === "outbound");
+  const visibleParties = activeType === "inbound" ? inboundParties : outboundParties;
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -36,11 +49,14 @@ export default function PartiesPage() {
     const res = await fetch("/api/parties", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, type: activeType }),
     });
     const data = await res.json();
     if (res.ok) {
-      setMessage({ type: "success", text: `Party "${data.name}" added.` });
+      setMessage({
+        type: "success",
+        text: `${activeType === "inbound" ? "Inbound" : "Outbound"} party "${data.name}" added.`,
+      });
       setName("");
       load();
     } else {
@@ -50,19 +66,65 @@ export default function PartiesPage() {
   }
 
   return (
-    <main className="max-w-md mx-auto p-6">
-      <h1 className="text-2xl font-semibold mb-6">Parties</h1>
+    <main className="max-w-lg mx-auto p-6">
+      <h1 className="text-2xl font-semibold mb-2">Parties</h1>
+      <p className="text-xs text-muted mb-5">
+        Manage Inbound Parties (suppliers you receive parcels from) and Outbound Parties (buyers you sell to) separately.
+      </p>
 
-      <form onSubmit={handleSubmit} className="space-y-4 mb-8">
+      {/* Type tabs */}
+      <div className="grid grid-cols-2 gap-2 mb-6">
+        <button
+          type="button"
+          onClick={() => {
+            setActiveType("inbound");
+            setMessage(null);
+          }}
+          className={`border rounded-xl p-3 text-left transition-colors ${
+            activeType === "inbound"
+              ? "bg-pill text-pill-ink font-medium"
+              : "hover:bg-soft text-ink"
+          }`}
+        >
+          <p className="text-sm font-medium">Inbound Parties</p>
+          <p className={`text-xs ${activeType === "inbound" ? "opacity-80" : "text-muted"}`}>
+            Suppliers · {inboundParties.length} saved
+          </p>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setActiveType("outbound");
+            setMessage(null);
+          }}
+          className={`border rounded-xl p-3 text-left transition-colors ${
+            activeType === "outbound"
+              ? "bg-pill text-pill-ink font-medium"
+              : "hover:bg-soft text-ink"
+          }`}
+        >
+          <p className="text-sm font-medium">Outbound Parties</p>
+          <p className={`text-xs ${activeType === "outbound" ? "opacity-80" : "text-muted"}`}>
+            Buyers · {outboundParties.length} saved
+          </p>
+        </button>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-4 mb-8 border rounded-xl p-4">
         <div>
-          <label className="block text-sm font-medium mb-1">Party Name</label>
+          <label className="block text-sm font-medium mb-1">
+            {activeType === "inbound" ? "Inbound Party Name (Supplier)" : "Outbound Party Name (Buyer)"}
+          </label>
           <input
             type="text"
             required
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full border rounded-lg px-3 py-2"
-            placeholder="e.g. HENIT FASHIONS LLP"
+            placeholder={
+              activeType === "inbound" ? "e.g. HENIT FASHIONS LLP" : "e.g. VANDANA SAREES"
+            }
           />
         </div>
         <button
@@ -70,26 +132,45 @@ export default function PartiesPage() {
           disabled={loading}
           className="w-full bg-accent text-accent-ink rounded-lg py-2 font-medium disabled:opacity-50"
         >
-          {loading ? "Saving..." : "Add Party"}
+          {loading
+            ? "Saving..."
+            : activeType === "inbound"
+              ? "Add Inbound Party"
+              : "Add Outbound Party"}
         </button>
         {message && (
-          <p className={`text-sm ${message.type === "success" ? "text-ok" : "text-danger"}`}>{message.text}</p>
+          <p className={`text-sm ${message.type === "success" ? "text-ok" : "text-danger"}`}>
+            {message.text}
+          </p>
         )}
       </form>
 
       <h2 className="text-lg font-semibold mb-2">
-        Saved Parties <span className="text-sm font-normal text-subtle">({parties.length})</span>
+        Saved {activeType === "inbound" ? "Inbound Parties (Suppliers)" : "Outbound Parties (Buyers)"}{" "}
+        <span className="text-sm font-normal text-subtle">({visibleParties.length})</span>
       </h2>
       <table className="w-full text-sm border-collapse">
         <tbody>
-          {parties.map((party) => (
-            <tr key={party} className="border-b border-line">
-              <td className="py-1.5">{party}</td>
+          {visibleParties.map((party) => (
+            <tr key={party.id} className="border-b border-line">
+              <td className="py-1.5">{party.name}</td>
             </tr>
           ))}
         </tbody>
       </table>
-      {parties.length === 0 && <p className="text-muted text-sm py-4">No parties yet.</p>}
+      {visibleParties.length === 0 && (
+        <p className="text-muted text-sm py-4">
+          No {activeType} parties saved yet.
+        </p>
+      )}
     </main>
+  );
+}
+
+export default function PartiesPage() {
+  return (
+    <Suspense fallback={<main className="max-w-lg mx-auto p-6 text-sm text-muted">Loading parties...</main>}>
+      <PartiesContent />
+    </Suspense>
   );
 }

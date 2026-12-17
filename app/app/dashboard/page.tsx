@@ -674,7 +674,16 @@ export default function DashboardPage() {
                   <td className="py-1 pr-3 text-right whitespace-nowrap">
                     {sale.quantity_sold} {sale.primary_unit}
                   </td>
-                  <td className="py-1 pr-3">{sale.buyer_ref || "—"}</td>
+                  <td className="py-1 pr-3">
+                    {sale.outbound_party_name ? (
+                      <>
+                        <span className="font-medium">{sale.outbound_party_name}</span>
+                        {sale.buyer_ref && <span className="text-muted"> · {sale.buyer_ref}</span>}
+                      </>
+                    ) : (
+                      sale.buyer_ref || "—"
+                    )}
+                  </td>
                   <td className="py-1 pr-3">{sale.voided_at ? "Voided" : "Active"}</td>
                   <td className="py-1 pr-3 whitespace-nowrap">
                     {firstLine.has(sale.line_id) && (

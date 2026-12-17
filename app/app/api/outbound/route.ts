@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { logChange } from "@/lib/changelog";
 
 class LineError extends Error {
   status: number;
@@ -13,10 +14,16 @@ const QTY = /^\d+(\.\d{1,2})?$/;
 
 export async function POST(req: NextRequest) {
   const body = await req.json();
+  const outboundPartyInput = typeof body.outboundParty === "string" ? body.outboundParty.trim() : "";
   const buyerRef = String(body.buyerRef ?? "").trim();
   const raw: { grNumber?: string; quantity?: string | number }[] = Array.isArray(body.lines) ? body.lines : [];
 
-  if (!buyerRef) return NextResponse.json({ error: "Buyer / Invoice Ref is required." }, { status: 400 });
+  if (!outboundPartyInput && !buyerRef) {
+    return NextResponse.json(
+      { error: "Select an Outbound Party or enter a Buyer / Invoice Ref." },
+      { status: 400 }
+    );
+  }
   if (raw.length === 0) return NextResponse.json({ error: "Add at least one item." }, { status: 400 });
 
   const lines = raw.map((l) => ({ gr: String(l.grNumber ?? "").trim(), qty: String(l.quantity ?? "").trim() }));
@@ -31,18 +38,36 @@ export async function POST(req: NextRequest) {
   }
   lines.sort((a, b) => a.gr.localeCompare(b.gr)); // consistent lock order
 
+  let outboundPartyCanonical: string | null = null;
+  if (outboundPartyInput) {
+    const found = await prisma.$queryRaw<{ name: string }[]>`
+      SELECT name FROM parties WHERE party_type = 'outbound' AND lower(name) = lower(${outboundPartyInput})
+    `;
+    if (found.length === 0) {
+      return NextResponse.json(
+        { error: `Outbound party "${outboundPartyInput}" is not in the party list. Add it on the Parties page first.` },
+        { status: 400 }
+      );
+    }
+    outboundPartyCanonical = found[0].name;
+  }
+
   try {
     const result = await prisma.$transaction(async (tx) => {
       const sale = await tx.$queryRaw<{ id: string; sale_code: string }[]>`
-        INSERT INTO sales (buyer_ref) VALUES (${buyerRef}) RETURNING id, sale_code
+        INSERT INTO sales (outbound_party_name, buyer_ref)
+        VALUES (${outboundPartyCanonical}, ${buyerRef || null})
+        RETURNING id, sale_code
       `;
+
+      const loggedLines: { gr: string; qty: string; item: string; unit: string | null }[] = [];
 
       for (const l of lines) {
         // atomic: only deducts if enough stock remains
-        const upd = await tx.$queryRaw<{ id: string }[]>`
+        const upd = await tx.$queryRaw<{ id: string; item_description: string; primary_unit: string | null }[]>`
           UPDATE parcels SET quantity_sold = quantity_sold + ${l.qty}::numeric
           WHERE gr_number = ${l.gr} AND quantity_in - quantity_sold >= ${l.qty}::numeric
-          RETURNING id
+          RETURNING id, item_description, primary_unit
         `;
         if (upd.length === 0) {
           const p = await tx.$queryRaw<{ remaining: string }[]>`
@@ -55,7 +80,39 @@ export async function POST(req: NextRequest) {
           INSERT INTO outbound_entries (parcel_id, sale_id, quantity_sold)
           VALUES (${upd[0].id}, ${sale[0].id}, ${l.qty}::numeric)
         `;
+        loggedLines.push({
+          gr: l.gr,
+          qty: l.qty,
+          item: upd[0].item_description,
+          unit: upd[0].primary_unit,
+        });
       }
+
+      const buyerLabel = [
+        outboundPartyCanonical,
+        buyerRef ? (outboundPartyCanonical ? `Ref: ${buyerRef}` : buyerRef) : null,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+
+      const lineSummary = loggedLines
+        .map((x) => `${x.gr} x ${x.qty}${x.unit ? ` ${x.unit}` : ""}`)
+        .join(", ");
+
+      await logChange(tx, {
+        action: "SALE_CREATED",
+        entityType: "sale",
+        entityId: sale[0].id,
+        entityRef: sale[0].sale_code,
+        summary: `Logged sale ${sale[0].sale_code} (${buyerLabel}) — ${lines.length} item${lines.length > 1 ? "s" : ""}: ${lineSummary}`,
+        details: {
+          sale_code: sale[0].sale_code,
+          outbound_party_name: outboundPartyCanonical,
+          buyer_ref: buyerRef || null,
+          lines: loggedLines,
+        },
+      });
+
       return { saleCode: sale[0].sale_code, lines: lines.length };
     });
 

@@ -17,7 +17,7 @@ export default function InboundPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    fetch("/api/parties")
+    fetch("/api/parties?type=inbound")
       .then((res) => (res.ok ? res.json() : []))
       .then((data: unknown) => setParties(Array.isArray(data) ? data.filter((name): name is string => typeof name === "string") : []))
       .catch(() => setParties([]));
@@ -93,7 +93,7 @@ export default function InboundPage() {
             ))}
           </select>
           <p className="mt-1 text-xs text-muted">
-            Not listed? <a href="/parties" className="underline">Add a new party</a> first.
+            Not listed? <a href="/parties?type=inbound" className="underline">Add a new inbound party</a> first.
           </p>
         </div>
 

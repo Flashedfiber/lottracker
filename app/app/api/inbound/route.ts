@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { logChange } from "@/lib/changelog";
 
 const QTY = /^\d+(\.\d{1,2})?$/;
 
 export async function POST(req: NextRequest) {
   const { grNumber, itemDescription, quantityIn, primaryUnit, receivedDate, unitQuantity, partyName, billNumber } = await req.json();
   const cleanPartyName = typeof partyName === "string" ? partyName.trim() : "";
+  const cleanBill = billNumber ? String(billNumber).trim() : null;
   const gr = String(grNumber ?? "").trim();
   const itemInput = String(itemDescription ?? "").trim();
   const qty = String(quantityIn ?? "").trim();
@@ -37,32 +39,65 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Item "${itemInput}" is not in the item list. Add it on the Items page first.` }, { status: 400 });
   }
 
-  // Party (optional) must be a saved party; use the stored spelling.
+  // Inbound supplier party (optional) must be a saved inbound party; use the stored spelling.
   let partyCanonical: string | null = null;
   if (cleanPartyName) {
     const party = await prisma.$queryRaw<{ name: string }[]>`
-      SELECT name FROM parties WHERE lower(name) = lower(${cleanPartyName})
+      SELECT name FROM parties WHERE party_type = 'inbound' AND lower(name) = lower(${cleanPartyName})
     `;
     if (party.length === 0) {
-      return NextResponse.json({ error: `Party "${cleanPartyName}" is not in the party list. Add it on the Parties page first.` }, { status: 400 });
+      return NextResponse.json(
+        { error: `Inbound party "${cleanPartyName}" is not in the party list. Add it on the Parties page first.` },
+        { status: 400 }
+      );
     }
     partyCanonical = party[0].name;
   }
 
   try {
-    const parcel = await prisma.parcels.create({
-      data: {
-        gr_number: gr,
-        item_description: preset[0].name,
-        quantity_in: Number(qty),
-        primary_unit: primaryUnit,
-        received_date: receivedDate ? new Date(receivedDate) : new Date(),
-        unit_quantity: unitQuantity ? Number(unitQuantity) : null,
-        quantity_unit: unitQuantity ? "taka_bale" : null,
-        party_name: partyCanonical,
-        bill_number: billNumber ? String(billNumber).trim() : null,
-      },
+    const recDate = receivedDate ? new Date(receivedDate) : new Date();
+    const parcel = await prisma.$transaction(async (tx) => {
+      const created = await tx.parcels.create({
+        data: {
+          gr_number: gr,
+          item_description: preset[0].name,
+          quantity_in: Number(qty),
+          primary_unit: primaryUnit,
+          received_date: recDate,
+          unit_quantity: unitQuantity ? Number(unitQuantity) : null,
+          quantity_unit: unitQuantity ? "taka_bale" : null,
+          party_name: partyCanonical,
+          bill_number: cleanBill,
+        },
+      });
+
+      const metaParts = [
+        partyCanonical ? `Party: ${partyCanonical}` : null,
+        cleanBill ? `Bill: ${cleanBill}` : null,
+        unitQuantity ? `${unitQuantity} T/B` : null,
+      ].filter(Boolean);
+
+      await logChange(tx, {
+        action: "PARCEL_CREATED",
+        entityType: "parcel",
+        entityId: created.id,
+        entityRef: gr,
+        summary: `Logged inbound parcel GR ${gr} — ${preset[0].name}, ${qty} ${primaryUnit}${metaParts.length ? ` (${metaParts.join(", ")})` : ""}`,
+        details: {
+          gr_number: gr,
+          item_description: preset[0].name,
+          party_name: partyCanonical,
+          bill_number: cleanBill,
+          quantity_in: Number(qty),
+          primary_unit: primaryUnit,
+          unit_quantity: unitQuantity ? Number(unitQuantity) : null,
+          received_date: recDate.toISOString(),
+        },
+      });
+
+      return created;
     });
+
     return NextResponse.json({ success: true, parcel });
   } catch (err: unknown) {
     const prismaErr = err as { code?: string };

@@ -36,7 +36,7 @@ export default function EditParcelModal({
       .then((data: unknown) => setItems(Array.isArray(data) ? data : []))
       .catch(() => setItems([]));
 
-    fetch("/api/parties")
+    fetch("/api/parties?type=inbound")
       .then((res) => (res.ok ? res.json() : []))
       .then((data: unknown) =>
         setParties(Array.isArray(data) ? data.filter((n): n is string => typeof n === "string") : [])

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { logChange } from "@/lib/changelog";
 
 class CloseParcelError extends Error {
   status: number;
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
 
       const remainingStr = (remainingH / 100).toFixed(2);
+      const closedQuantity = remainingH / 100;
 
       const sale = await tx.$queryRaw<{ id: string; sale_code: string }[]>`
         INSERT INTO sales (buyer_ref) VALUES (${reason}) RETURNING id, sale_code
@@ -60,10 +62,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         VALUES (${id}, ${sale[0].id}, ${remainingStr}::numeric)
       `;
 
+      await logChange(tx, {
+        action: "PARCEL_SHORT_CLOSED",
+        entityType: "parcel",
+        entityId: id,
+        entityRef: parcel.gr_number,
+        summary: `Short-closed GR ${parcel.gr_number}: ${closedQuantity} ${parcel.primary_unit || ""} written off as ${sale[0].sale_code} (Reason: ${reason})`.trim(),
+        details: {
+          gr_number: parcel.gr_number,
+          sale_id: sale[0].id,
+          sale_code: sale[0].sale_code,
+          closed_quantity: closedQuantity,
+          primary_unit: parcel.primary_unit,
+          reason,
+        },
+      });
+
       return {
         saleCode: sale[0].sale_code,
         grNumber: parcel.gr_number,
-        closedQuantity: remainingH / 100,
+        closedQuantity,
         primaryUnit: parcel.primary_unit,
       };
     });

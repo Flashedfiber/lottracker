@@ -11,6 +11,7 @@ const links = [
   { href: "/outbound", label: "Outbound" },
   { href: "/items", label: "Items" },
   { href: "/parties", label: "Parties" },
+  { href: "/logs", label: "Logs" },
 ];
 
 export default function Nav() {
