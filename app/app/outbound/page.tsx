@@ -11,8 +11,8 @@ type ActiveParcel = {
   bill_number: string | null;
 };
 
-type Line = { item: string; text: string; gr: string; qty: string };
-const emptyLine = (): Line => ({ item: "", text: "", gr: "", qty: "" });
+type Line = { item: string; party: string; text: string; gr: string; qty: string };
+const emptyLine = (): Line => ({ item: "", party: "", text: "", gr: "", qty: "" });
 
 export default function OutboundPage() {
   const [parcels, setParcels] = useState<ActiveParcel[]>([]);
@@ -28,7 +28,16 @@ export default function OutboundPage() {
   }
 
   useEffect(() => {
-    loadParcels();
+    let active = true;
+    fetch("/api/parcels/active")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data: ActiveParcel[]) => {
+        if (active) setParcels(data);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -42,6 +51,7 @@ export default function OutboundPage() {
   const update = (i: number, patch: Partial<Line>) =>
     setLines((ls) => ls.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
 
+  const partyNames = Array.from(new Set(parcels.map((p) => p.party_name).filter((n): n is string => !!n))).sort((a, b) => a.localeCompare(b));
   const itemNames = Array.from(new Set(parcels.map((p) => p.item_description))).sort((a, b) => a.localeCompare(b));
 
   const chosen = new Set(lines.map((l) => l.gr).filter(Boolean));
@@ -51,6 +61,7 @@ export default function OutboundPage() {
     return parcels.filter((p) => {
       if (chosen.has(p.gr_number) && lines[i].gr !== p.gr_number) return false;
       if (lines[i].item && p.item_description !== lines[i].item) return false;
+      if (lines[i].party && p.party_name !== lines[i].party) return false;
       if (!q) return true;
       return (
         p.gr_number.toLowerCase().includes(q) ||
@@ -143,6 +154,23 @@ export default function OutboundPage() {
                 </select>
               </div>
 
+              <div>
+                <label className="block text-sm font-medium mb-1">Party</label>
+                <select
+                  value={line.party}
+                  onChange={(e) => {
+                    update(i, { party: e.target.value, gr: "", text: "" });
+                    setOpenIdx(null);
+                  }}
+                  className="w-full border rounded-lg px-3 py-2"
+                >
+                  <option value="">All parties</option>
+                  {partyNames.map((n) => (
+                    <option key={n} value={n}>{n}</option>
+                  ))}
+                </select>
+              </div>
+
               <div data-combo className="relative">
                 <label className="block text-sm font-medium mb-1">GR Number</label>
                 <input
@@ -193,7 +221,7 @@ export default function OutboundPage() {
 
               {p && (
                 <p className="text-sm text-subtle">
-                  <span className="font-medium">{p.item_description}</span> · Available: <span className="font-medium">{p.quantity_remaining}</span> {p.primary_unit}
+                  <span className="font-medium">{p.item_description}</span>{p.party_name ? ` · ${p.party_name}` : ""} · Available: <span className="font-medium">{p.quantity_remaining}</span> {p.primary_unit}
                 </p>
               )}
 

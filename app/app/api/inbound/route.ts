@@ -37,34 +37,36 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Item "${itemInput}" is not in the item list. Add it on the Items page first.` }, { status: 400 });
   }
 
+  // Party (optional) must be a saved party; use the stored spelling.
+  let partyCanonical: string | null = null;
+  if (cleanPartyName) {
+    const party = await prisma.$queryRaw<{ name: string }[]>`
+      SELECT name FROM parties WHERE lower(name) = lower(${cleanPartyName})
+    `;
+    if (party.length === 0) {
+      return NextResponse.json({ error: `Party "${cleanPartyName}" is not in the party list. Add it on the Parties page first.` }, { status: 400 });
+    }
+    partyCanonical = party[0].name;
+  }
+
   try {
-    const parcel = await prisma.$transaction(async (tx) => {
-      const created = await tx.parcels.create({
-        data: {
-          gr_number: gr,
-          item_description: preset[0].name,
-          quantity_in: Number(qty),
-          primary_unit: primaryUnit,
-          received_date: receivedDate ? new Date(receivedDate) : new Date(),
-          unit_quantity: unitQuantity ? Number(unitQuantity) : null,
-          quantity_unit: unitQuantity ? "taka_bale" : null,
-          party_name: cleanPartyName || null,
-          bill_number: billNumber ? String(billNumber).trim() : null,
-        },
-      });
-
-      if (cleanPartyName) {
-        await tx.$executeRaw`
-          INSERT INTO parties (name) VALUES (${cleanPartyName})
-          ON CONFLICT (name) DO NOTHING
-        `;
-      }
-
-      return created;
+    const parcel = await prisma.parcels.create({
+      data: {
+        gr_number: gr,
+        item_description: preset[0].name,
+        quantity_in: Number(qty),
+        primary_unit: primaryUnit,
+        received_date: receivedDate ? new Date(receivedDate) : new Date(),
+        unit_quantity: unitQuantity ? Number(unitQuantity) : null,
+        quantity_unit: unitQuantity ? "taka_bale" : null,
+        party_name: partyCanonical,
+        bill_number: billNumber ? String(billNumber).trim() : null,
+      },
     });
     return NextResponse.json({ success: true, parcel });
-  } catch (err: any) {
-    if (err.code === "P2002") {
+  } catch (err: unknown) {
+    const prismaErr = err as { code?: string };
+    if (prismaErr?.code === "P2002") {
       return NextResponse.json({ error: `GR Number "${gr}" already exists.` }, { status: 409 });
     }
     console.error(err);

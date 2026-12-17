@@ -82,18 +82,19 @@ export default function InboundPage() {
 
         <div>
           <label className="block text-sm font-medium mb-1">Party Name <span className="text-muted font-normal">(supplier, optional)</span></label>
-          <input
-            type="text"
+          <select
             value={partyName}
             onChange={(e) => setPartyName(e.target.value)}
             className="w-full border rounded-lg px-3 py-2"
-            placeholder="e.g. Gurinder Dupatta House"
-            list="saved-parties"
-          />
-          <datalist id="saved-parties">
-            {parties.map((party) => <option key={party} value={party} />)}
-          </datalist>
-          <p className="mt-1 text-xs text-muted">Select a saved supplier or type a new name to save it for later.</p>
+          >
+            <option value="">No party</option>
+            {parties.map((party) => (
+              <option key={party} value={party}>{party}</option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-muted">
+            Not listed? <a href="/parties" className="underline">Add a new party</a> first.
+          </p>
         </div>
 
         <div>

@@ -12,7 +12,7 @@ export async function GET() {
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
-  const name = String(body.name ?? "").trim().replace(/\s+/g, " ");
+  const name = String(body.name ?? "").trim().replace(/\s+/g, " ").toUpperCase();
   const unit = body.defaultUnit ? String(body.defaultUnit) : null;
 
   if (!name) return NextResponse.json({ error: "Item name is required." }, { status: 400 });
