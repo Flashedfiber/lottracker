@@ -16,6 +16,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json();
   const outboundPartyInput = typeof body.outboundParty === "string" ? body.outboundParty.trim() : "";
   const buyerRef = String(body.buyerRef ?? "").trim();
+  const soldDateInput = body.soldDate ? String(body.soldDate).trim() : "";
   const raw: { grNumber?: string; quantity?: string | number }[] = Array.isArray(body.lines) ? body.lines : [];
 
   if (!outboundPartyInput && !buyerRef) {
@@ -23,6 +24,9 @@ export async function POST(req: NextRequest) {
       { error: "Select an Outbound Party or enter a Buyer / Invoice Ref." },
       { status: 400 }
     );
+  }
+  if (soldDateInput && Number.isNaN(new Date(soldDateInput).getTime())) {
+    return NextResponse.json({ error: "Invalid sale date." }, { status: 400 });
   }
   if (raw.length === 0) return NextResponse.json({ error: "Add at least one item." }, { status: 400 });
 
@@ -53,10 +57,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const soldDateVal = soldDateInput ? new Date(soldDateInput) : new Date();
     const result = await prisma.$transaction(async (tx) => {
       const sale = await tx.$queryRaw<{ id: string; sale_code: string }[]>`
-        INSERT INTO sales (outbound_party_name, buyer_ref)
-        VALUES (${outboundPartyCanonical}, ${buyerRef || null})
+        INSERT INTO sales (outbound_party_name, buyer_ref, sold_date)
+        VALUES (${outboundPartyCanonical}, ${buyerRef || null}, ${soldDateVal})
         RETURNING id, sale_code
       `;
 
@@ -104,11 +109,12 @@ export async function POST(req: NextRequest) {
         entityType: "sale",
         entityId: sale[0].id,
         entityRef: sale[0].sale_code,
-        summary: `Logged sale ${sale[0].sale_code} (${buyerLabel}) — ${lines.length} item${lines.length > 1 ? "s" : ""}: ${lineSummary}`,
+        summary: `Logged sale ${sale[0].sale_code} (${buyerLabel}${soldDateInput ? ` · Date: ${soldDateInput}` : ""}) — ${lines.length} item${lines.length > 1 ? "s" : ""}: ${lineSummary}`,
         details: {
           sale_code: sale[0].sale_code,
           outbound_party_name: outboundPartyCanonical,
           buyer_ref: buyerRef || null,
+          sold_date: soldDateVal.toISOString(),
           lines: loggedLines,
         },
       });

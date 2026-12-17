@@ -22,6 +22,7 @@ export default function OutboundPage() {
   const [outboundParties, setOutboundParties] = useState<string[]>([]);
   const [outboundParty, setOutboundParty] = useState("");
   const [buyerRef, setBuyerRef] = useState("");
+  const [soldDate, setSoldDate] = useState("");
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const [grHighlight, setGrHighlight] = useState(0);
@@ -214,6 +215,7 @@ export default function OutboundPage() {
       body: JSON.stringify({
         outboundParty,
         buyerRef,
+        soldDate,
         lines: lines.map((l) => ({ grNumber: l.gr, quantity: l.qty })),
       }),
     });
@@ -226,6 +228,7 @@ export default function OutboundPage() {
       });
       setOutboundParty("");
       setBuyerRef("");
+      setSoldDate("");
       setLines([emptyLine()]);
       setOpenIdx(null);
       loadParcels();
@@ -276,7 +279,7 @@ export default function OutboundPage() {
             </h2>
 
             <div className="grid sm:grid-cols-2 gap-4">
-              <div>
+              <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-muted mb-1.5">
                   Outbound Party <span className="text-subtle font-normal">(buyer, optional)</span>
                 </label>
@@ -309,6 +312,18 @@ export default function OutboundPage() {
                   value={buyerRef}
                   onChange={(e) => setBuyerRef(e.target.value)}
                   placeholder="e.g. 388 or invoice note"
+                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-muted mb-1.5">
+                  Sale Date <span className="text-subtle font-normal">(defaults to today)</span>
+                </label>
+                <input
+                  type="date"
+                  value={soldDate}
+                  onChange={(e) => setSoldDate(e.target.value)}
                   className="w-full border rounded-lg px-3 py-2 text-sm"
                 />
               </div>
@@ -581,6 +596,10 @@ export default function OutboundPage() {
             <div className="flex justify-between gap-2 py-1.5 border-b border-line">
               <dt className="text-muted">Invoice / Ref</dt>
               <dd className="text-right">{buyerRef.trim() || "—"}</dd>
+            </div>
+            <div className="flex justify-between gap-2 py-1.5 border-b border-line">
+              <dt className="text-muted">Sale Date</dt>
+              <dd className="text-right">{soldDate || "Today"}</dd>
             </div>
             <div className="flex justify-between gap-2 py-1.5 border-b border-line">
               <dt className="text-muted">Line Items</dt>
