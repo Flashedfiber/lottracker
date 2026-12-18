@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
-import { getActorFromRequest } from "@/lib/session";
 
 class LineError extends Error {
   status: number;
@@ -18,7 +17,8 @@ export async function POST(req: NextRequest) {
   const outboundPartyInput = typeof body.outboundParty === "string" ? body.outboundParty.trim() : "";
   const buyerRef = String(body.buyerRef ?? "").trim();
   const soldDateInput = body.soldDate ? String(body.soldDate).trim() : "";
-  const raw: { grNumber?: string; quantity?: string | number }[] = Array.isArray(body.lines) ? body.lines : [];
+  const raw: { grNumber?: string; quantity?: string | number; saleRate?: string | number | null }[] =
+    Array.isArray(body.lines) ? body.lines : [];
 
   if (!outboundPartyInput && !buyerRef) {
     return NextResponse.json(
@@ -31,11 +31,19 @@ export async function POST(req: NextRequest) {
   }
   if (raw.length === 0) return NextResponse.json({ error: "Add at least one item." }, { status: 400 });
 
-  const lines = raw.map((l) => ({ gr: String(l.grNumber ?? "").trim(), qty: String(l.quantity ?? "").trim() }));
+  const lines = raw.map((l) => ({
+    gr: String(l.grNumber ?? "").trim(),
+    qty: String(l.quantity ?? "").trim(),
+    rate: l.saleRate !== undefined && l.saleRate !== null ? String(l.saleRate).trim() : "",
+  }));
+
   for (const l of lines) {
     if (!l.gr) return NextResponse.json({ error: "Every item needs a GR Number." }, { status: 400 });
     if (!QTY.test(l.qty) || Number(l.qty) <= 0) {
       return NextResponse.json({ error: `Invalid quantity for ${l.gr}.` }, { status: 400 });
+    }
+    if (l.rate !== "" && !QTY.test(l.rate)) {
+      return NextResponse.json({ error: `Invalid sale rate for ${l.gr}.` }, { status: 400 });
     }
   }
   if (new Set(lines.map((l) => l.gr)).size !== lines.length) {
@@ -66,10 +74,15 @@ export async function POST(req: NextRequest) {
         RETURNING id, sale_code
       `;
 
-      const loggedLines: { gr: string; qty: string; item: string; unit: string | null }[] = [];
+      const loggedLines: {
+        gr: string;
+        qty: string;
+        rate: number | null;
+        item: string;
+        unit: string | null;
+      }[] = [];
 
       for (const l of lines) {
-        // atomic: only deducts if enough stock remains
         const upd = await tx.$queryRaw<{ id: string; item_description: string; primary_unit: string | null }[]>`
           UPDATE parcels SET quantity_sold = quantity_sold + ${l.qty}::numeric
           WHERE gr_number = ${l.gr} AND quantity_in - quantity_sold >= ${l.qty}::numeric
@@ -82,13 +95,17 @@ export async function POST(req: NextRequest) {
           if (p.length === 0) throw new LineError(`GR Number "${l.gr}" not found.`, 404);
           throw new LineError(`Only ${p[0].remaining} remaining for ${l.gr}.`, 409);
         }
+
+        const rateVal = l.rate !== "" ? l.rate : null;
         await tx.$executeRaw`
-          INSERT INTO outbound_entries (parcel_id, sale_id, quantity_sold)
-          VALUES (${upd[0].id}, ${sale[0].id}, ${l.qty}::numeric)
+          INSERT INTO outbound_entries (parcel_id, sale_id, quantity_sold, sale_rate)
+          VALUES (${upd[0].id}, ${sale[0].id}, ${l.qty}::numeric, ${rateVal}::numeric)
         `;
+
         loggedLines.push({
           gr: l.gr,
           qty: l.qty,
+          rate: rateVal !== null ? Number(rateVal) : null,
           item: upd[0].item_description,
           unit: upd[0].primary_unit,
         });
@@ -102,7 +119,10 @@ export async function POST(req: NextRequest) {
         .join(" · ");
 
       const lineSummary = loggedLines
-        .map((x) => `${x.gr} x ${x.qty}${x.unit ? ` ${x.unit}` : ""}`)
+        .map(
+          (x) =>
+            `${x.gr} x ${x.qty}${x.unit ? ` ${x.unit}` : ""}${x.rate !== null ? ` @ ₹${x.rate}` : ""}`
+        )
         .join(", ");
 
       await logChange(tx, {
@@ -118,7 +138,6 @@ export async function POST(req: NextRequest) {
           sold_date: soldDateVal.toISOString(),
           lines: loggedLines,
         },
-        actor: getActorFromRequest(req),
       });
 
       return { saleCode: sale[0].sale_code, lines: lines.length };

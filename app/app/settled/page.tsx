@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   SaleRow,
   StockRow,
@@ -25,7 +26,10 @@ function sumQuantityInByUnit(rows: StockRow[]): Record<string, number> {
   }, {});
 }
 
-export default function SettledPage() {
+function SettledContent() {
+  const searchParams = useSearchParams();
+  const urlQ = searchParams.get("q") ?? "";
+
   const [stock, setStock] = useState<StockRow[]>([]);
   const [sales, setSales] = useState<SaleRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,7 +37,7 @@ export default function SettledPage() {
 
   const [tab, setTab] = useState<"settled" | "paid_active">("settled");
   const [viewMode, setViewMode] = useState<"flat" | "supplier">("flat");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(urlQ);
   const [paidFrom, setPaidFrom] = useState("");
   const [paidTo, setPaidTo] = useState("");
 
@@ -543,5 +547,19 @@ export default function SettledPage() {
         />
       )}
     </main>
+  );
+}
+
+export default function SettledPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-sm text-muted">
+          Loading settled purchases...
+        </main>
+      }
+    >
+      <SettledContent />
+    </Suspense>
   );
 }

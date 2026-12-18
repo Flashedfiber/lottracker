@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
 import { verifyEditRequest } from "@/lib/edit-auth";
-import { getActorFromRequest } from "@/lib/session";
 
 class CloseParcelError extends Error {
   status: number;
@@ -83,7 +82,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           primary_unit: parcel.primary_unit,
           reason,
         },
-        actor: getActorFromRequest(req),
       });
 
       return {

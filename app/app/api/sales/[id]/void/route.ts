@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
 import { verifyEditRequest } from "@/lib/edit-auth";
-import { getActorFromRequest } from "@/lib/session";
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = verifyEditRequest(req);
@@ -63,7 +62,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           buyer_ref: s[0].buyer_ref,
           restored_lines: linesToRestore,
         },
-        actor: getActorFromRequest(req),
       });
     });
 

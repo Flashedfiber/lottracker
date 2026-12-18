@@ -1,17 +1,28 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
-import { getActorFromRequest } from "@/lib/session";
 
 const QTY = /^\d+(\.\d{1,2})?$/;
 
 export async function POST(req: NextRequest) {
-  const { grNumber, itemDescription, quantityIn, primaryUnit, receivedDate, unitQuantity, partyName, billNumber } = await req.json();
+  const {
+    grNumber,
+    itemDescription,
+    quantityIn,
+    primaryUnit,
+    receivedDate,
+    unitQuantity,
+    partyName,
+    billNumber,
+    purchaseRate,
+  } = await req.json();
+
   const cleanPartyName = typeof partyName === "string" ? partyName.trim() : "";
   const cleanBill = billNumber ? String(billNumber).trim() : null;
   const gr = String(grNumber ?? "").trim();
   const itemInput = String(itemDescription ?? "").trim();
   const qty = String(quantityIn ?? "").trim();
+  const rateStr = purchaseRate !== undefined && purchaseRate !== null ? String(purchaseRate).trim() : "";
 
   if (!gr || !itemInput || !qty || !primaryUnit) {
     return NextResponse.json(
@@ -28,19 +39,23 @@ export async function POST(req: NextRequest) {
   if (unitQuantity && !QTY.test(String(unitQuantity))) {
     return NextResponse.json({ error: "Invalid Taka/Bales quantity." }, { status: 400 });
   }
+  if (rateStr && !QTY.test(rateStr)) {
+    return NextResponse.json({ error: "Invalid purchase rate." }, { status: 400 });
+  }
   if (receivedDate && Number.isNaN(new Date(receivedDate).getTime())) {
     return NextResponse.json({ error: "Invalid received date." }, { status: 400 });
   }
 
-  // Item must be one of the preset items; use the stored spelling.
   const preset = await prisma.$queryRaw<{ name: string }[]>`
     SELECT name FROM items WHERE lower(name) = lower(${itemInput})
   `;
   if (preset.length === 0) {
-    return NextResponse.json({ error: `Item "${itemInput}" is not in the item list. Add it on the Items page first.` }, { status: 400 });
+    return NextResponse.json(
+      { error: `Item "${itemInput}" is not in the item list. Add it on the Items page first.` },
+      { status: 400 }
+    );
   }
 
-  // Inbound supplier party (optional) must be a saved inbound party; use the stored spelling.
   let partyCanonical: string | null = null;
   if (cleanPartyName) {
     const party = await prisma.$queryRaw<{ name: string }[]>`
@@ -57,6 +72,8 @@ export async function POST(req: NextRequest) {
 
   try {
     const recDate = receivedDate ? new Date(receivedDate) : new Date();
+    const rateNum = rateStr !== "" ? Number(rateStr) : null;
+
     const parcel = await prisma.$transaction(async (tx) => {
       const created = await tx.parcels.create({
         data: {
@@ -69,6 +86,7 @@ export async function POST(req: NextRequest) {
           quantity_unit: unitQuantity ? "taka_bale" : null,
           party_name: partyCanonical,
           bill_number: cleanBill,
+          purchase_rate: rateNum,
         },
       });
 
@@ -76,6 +94,7 @@ export async function POST(req: NextRequest) {
         partyCanonical ? `Party: ${partyCanonical}` : null,
         cleanBill ? `Bill: ${cleanBill}` : null,
         unitQuantity ? `${unitQuantity} T/B` : null,
+        rateNum !== null ? `Rate: ₹${rateStr}/${primaryUnit}` : null,
       ].filter(Boolean);
 
       await logChange(tx, {
@@ -92,9 +111,9 @@ export async function POST(req: NextRequest) {
           quantity_in: Number(qty),
           primary_unit: primaryUnit,
           unit_quantity: unitQuantity ? Number(unitQuantity) : null,
+          purchase_rate: rateNum,
           received_date: recDate.toISOString(),
         },
-        actor: getActorFromRequest(req),
       });
 
       return created;

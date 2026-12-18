@@ -14,7 +14,7 @@ async function getLogsForDate(dateStr: string, tzOffsetMinutes: number): Promise
   endUtc.setUTCDate(endUtc.getUTCDate() + 1);
 
   const rows = await prisma.$queryRaw<ChangeLogRow[]>`
-    SELECT id, created_at, action, entity_type, entity_id, entity_ref, summary, details, actor_username, actor_name
+    SELECT id, created_at, action, entity_type, entity_id, entity_ref, summary, details
     FROM change_logs
     WHERE created_at >= ${startUtc} AND created_at <= ${endUtc}
     ORDER BY created_at ASC

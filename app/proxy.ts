@@ -1,54 +1,30 @@
 import { NextRequest, NextResponse } from "next/server";
-import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/session";
-
-const PUBLIC_PATHS = new Set([
-  "/login",
-  "/api/auth/login",
-  "/api/auth/logout",
-  "/api/auth/me",
-]);
 
 export function proxy(req: NextRequest) {
-  const { pathname, search } = req.nextUrl;
-  const token = req.cookies.get(SESSION_COOKIE_NAME)?.value;
-  const check = verifySessionToken(token);
+  const auth = req.headers.get("authorization");
 
-  if (PUBLIC_PATHS.has(pathname)) {
-    // Already logged in visiting /login -> send straight to dashboard.
-    if (pathname === "/login" && check.valid) {
-      return NextResponse.redirect(new URL("/dashboard", req.url));
+  const user = process.env.BASIC_AUTH_USER;
+  const pass = process.env.BASIC_AUTH_PASS;
+
+  if (auth && user && pass) {
+    const [scheme, encoded] = auth.split(" ");
+    if (scheme === "Basic" && encoded) {
+      const decoded = Buffer.from(encoded, "base64").toString();
+      const sepIndex = decoded.indexOf(":");
+      if (sepIndex !== -1) {
+        const reqUser = decoded.slice(0, sepIndex);
+        const reqPass = decoded.slice(sepIndex + 1);
+        if (reqUser === user && reqPass === pass) {
+          return NextResponse.next();
+        }
+      }
     }
-    return NextResponse.next();
   }
 
-  if (check.valid) {
-    return NextResponse.next();
-  }
-
-  if (pathname.startsWith("/api/")) {
-    const res = NextResponse.json(
-      {
-        error: check.expired
-          ? "Session expired after 1 hour. Please log in again."
-          : "Authentication required.",
-        expired: check.expired,
-      },
-      { status: 401 }
-    );
-    if (token) res.cookies.delete(SESSION_COOKIE_NAME);
-    return res;
-  }
-
-  const loginUrl = new URL("/login", req.url);
-  if (check.expired) loginUrl.searchParams.set("expired", "1");
-  const nextPath = `${pathname}${search}`;
-  if (nextPath && nextPath !== "/") {
-    loginUrl.searchParams.set("next", nextPath);
-  }
-
-  const res = NextResponse.redirect(loginUrl);
-  if (token) res.cookies.delete(SESSION_COOKIE_NAME);
-  return res;
+  return new NextResponse("Authentication required.", {
+    status: 401,
+    headers: { "WWW-Authenticate": 'Basic realm="Lot Tracker"' },
+  });
 }
 
 export const config = {

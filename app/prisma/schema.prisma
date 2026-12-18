@@ -14,6 +14,7 @@ model outbound_entries {
   id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
   parcel_id     String
   quantity_sold Decimal  @db.Decimal(10, 2)
+  sale_rate     Decimal? @db.Decimal(10, 2)
   created_at    DateTime @default(now()) @db.Timestamptz(6)
   sale_id       String
   parcels       parcels  @relation(fields: [parcel_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
@@ -39,7 +40,10 @@ model parcels {
   bill_number      String?
   paid_at          DateTime?          @db.Timestamptz(6)
   payment_note     String?
+  purchase_rate    Decimal?           @db.Decimal(10, 2)
   outbound_entries outbound_entries[]
+
+  @@index([paid_at], map: "idx_parcels_paid_at")
 }
 
 model parties {
@@ -68,26 +72,14 @@ model sales {
 }
 
 model change_logs {
-  id             String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  created_at     DateTime @default(now()) @db.Timestamptz(6)
-  action         String
-  entity_type    String
-  entity_id      String?
-  entity_ref     String?
-  summary        String
-  details        Json?
-  actor_username String?
-  actor_name     String?
+  id          String   @id @default(dbgenerated("(gen_random_uuid())::text"))
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  action      String
+  entity_type String
+  entity_id   String?
+  entity_ref  String?
+  summary     String
+  details     Json?
 
   @@index([created_at(sort: Desc)], map: "idx_change_logs_created_at")
-  @@index([actor_username], map: "idx_change_logs_actor")
-}
-
-model users {
-  id            String   @id @default(dbgenerated("(gen_random_uuid())::text"))
-  username      String
-  display_name  String
-  password_hash String
-  is_active     Boolean  @default(true)
-  created_at    DateTime @default(now()) @db.Timestamptz(6)
 }

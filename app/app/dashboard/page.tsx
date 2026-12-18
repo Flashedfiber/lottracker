@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   DEFAULT_REMNANT_THRESHOLD,
   SaleRow,
   StockRow,
+  computeInventoryValuation,
   daysSince,
   formatHundredths,
+  formatInr,
   formatTotals,
   groupAnchor,
   isRemnantRow,
@@ -17,6 +20,7 @@ import {
   sumSalesByUnit,
   toHundredths,
 } from "@/lib/stock";
+import { useShowRates } from "@/lib/rates-pref";
 import StockBreakdownChart from "../components/StockBreakdownChart";
 import EditParcelModal from "../components/EditParcelModal";
 import EditSaleModal from "../components/EditSaleModal";
@@ -29,6 +33,7 @@ function StockTable({
   rows,
   hideItem = false,
   hideParty = false,
+  showRates = false,
   onSelect,
   onEdit,
   onMarkPaid,
@@ -37,6 +42,7 @@ function StockTable({
   rows: StockRow[];
   hideItem?: boolean;
   hideParty?: boolean;
+  showRates?: boolean;
   onSelect: (row: StockRow) => void;
   onEdit: (row: StockRow) => void;
   onMarkPaid: (row: StockRow) => void;
@@ -55,6 +61,7 @@ function StockTable({
             <th className="py-2.5 pr-3 text-right font-medium">In</th>
             <th className="py-2.5 pr-3 text-right font-medium">Sold</th>
             <th className="py-2.5 pr-3 text-right font-medium">Remaining</th>
+            {showRates && <th className="py-2.5 pr-3 text-right font-medium">Rate / Value</th>}
             <th className="py-2.5 pr-3 font-medium">Taka/Bales</th>
             <th className="py-2.5 pr-4 text-right font-medium">Action</th>
           </tr>
@@ -115,6 +122,24 @@ function StockTable({
                   {row.quantity_remaining}{" "}
                   <span className="text-subtle font-normal">{row.primary_unit}</span>
                 </td>
+                {showRates && (
+                  <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums">
+                    {row.purchase_rate !== null && row.purchase_rate !== undefined ? (
+                      <div>
+                        <span className="text-muted">₹{row.purchase_rate}</span>
+                        {row.is_active && (
+                          <span className="block text-[10px] font-semibold text-ok">
+                            {formatInr(
+                              (toHundredths(row.quantity_remaining) / 100) * Number(row.purchase_rate)
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-subtle">—</span>
+                    )}
+                  </td>
+                )}
                 <td className="py-2.5 pr-3 whitespace-nowrap text-muted">
                   {row.unit_quantity ? `${row.unit_quantity} T/B` : "—"}
                 </td>
@@ -149,11 +174,15 @@ function StockTable({
 
 const SALES_PAGE_SIZE = 25;
 
-export default function DashboardPage() {
+function DashboardContent() {
+  const searchParams = useSearchParams();
+  const urlQ = searchParams.get("q") ?? "";
+  const urlGr = searchParams.get("gr") ?? "";
+
   const [stock, setStock] = useState<StockRow[]>([]);
   const [sales, setSales] = useState<SaleRow[]>([]);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(urlQ);
   const [salesFrom, setSalesFrom] = useState("");
   const [salesTo, setSalesTo] = useState("");
   const [salesStatus, setSalesStatus] = useState<"all" | "active" | "voided">("all");
@@ -172,6 +201,28 @@ export default function DashboardPage() {
   const [editingParcel, setEditingParcel] = useState<StockRow | null>(null);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
   const [slipSaleId, setSlipSaleId] = useState<string | null>(null);
+  const [showRates, setShowRates] = useShowRates();
+  const [handledGrParam, setHandledGrParam] = useState<string>("");
+
+  // Sync URL query params from Ctrl+K command palette jumps.
+  useEffect(() => {
+    if (urlQ) {
+      const t = setTimeout(() => setSearch(urlQ), 0);
+      return () => clearTimeout(t);
+    }
+  }, [urlQ]);
+
+  useEffect(() => {
+    if (!urlGr || urlGr === handledGrParam || stock.length === 0) return;
+    const match = stock.find((s) => s.gr_number.toLowerCase() === urlGr.toLowerCase());
+    if (match) {
+      const t = setTimeout(() => {
+        setSelectedParcelId(match.id);
+        setHandledGrParam(urlGr);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+  }, [urlGr, handledGrParam, stock]);
 
   const loadStock = useCallback(async () => {
     const res = await fetch("/api/stock");
@@ -369,6 +420,7 @@ export default function DashboardPage() {
   );
 
   const totalsByUnit = useMemo(() => sumByUnit(pendingStock), [pendingStock]);
+  const valuation = useMemo(() => computeInventoryValuation(pendingStock), [pendingStock]);
 
   const sellThroughByGroup = useMemo(() => {
     const keyOf = (s: StockRow) => (groupBy === "item" ? s.item_description : s.party_name || "No party");
@@ -432,10 +484,17 @@ export default function DashboardPage() {
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <a
+              href={`/api/export/xlsx?rates=${showRates ? "1" : "0"}&tz=${tzOffsetMinutes}`}
+              className="rounded-lg border bg-surface px-3 py-2 font-medium hover:bg-soft transition-colors"
+              title="Download multi-sheet Excel workbook (Pending, Sales, Item Summary, Supplier Summary, Settled)"
+            >
+              Export Excel (.xlsx)
+            </a>
+            <a
               href="/api/stock/export"
               className="rounded-lg border bg-surface px-3 py-2 font-medium hover:bg-soft transition-colors"
             >
-              Export Stock CSV
+              Stock CSV
             </a>
             <Link
               href="/inbound"
@@ -472,8 +531,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        {/* 4-Card KPI Strip */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        {/* KPI Strip */}
+        <div className={`grid grid-cols-2 ${showRates ? "lg:grid-cols-5" : "lg:grid-cols-4"} gap-3.5`}>
           <div className="rounded-xl border bg-surface p-4">
             <p className="text-xs font-medium text-muted">Active GR Lots</p>
             <p className="text-2xl font-semibold tabular-nums mt-1">{pendingStock.length}</p>
@@ -497,6 +556,27 @@ export default function DashboardPage() {
               </div>
             )}
           </div>
+
+          {showRates && (
+            <div className="rounded-xl border bg-surface p-4">
+              <div className="flex items-center justify-between gap-1">
+                <p className="text-xs font-medium text-muted">Live Stock Value</p>
+                <button
+                  type="button"
+                  onClick={() => setShowRates(false)}
+                  className="text-[10px] text-subtle hover:text-ink"
+                >
+                  Hide
+                </button>
+              </div>
+              <p className="text-xl font-semibold tabular-nums mt-1 text-ok">
+                {formatInr(valuation.totalValue)}
+              </p>
+              <p className="text-xs text-subtle mt-1">
+                {valuation.pricedCount}/{valuation.totalCount} active GRs priced
+              </p>
+            </div>
+          )}
 
           <Link
             href="/analytics"
@@ -708,6 +788,7 @@ export default function DashboardPage() {
                   rows={rows}
                   hideItem={groupBy === "item"}
                   hideParty={groupBy === "party"}
+                  showRates={showRates}
                   onSelect={(row) => setSelectedParcelId(row.id)}
                   onEdit={(row) => {
                     setActionMessage(null);
@@ -770,6 +851,7 @@ export default function DashboardPage() {
               ) : (
                 <StockTable
                   rows={unpaidSoldOutStock}
+                  showRates={showRates}
                   onSelect={(row) => setSelectedParcelId(row.id)}
                   onEdit={(row) => {
                     setActionMessage(null);
@@ -907,6 +989,7 @@ export default function DashboardPage() {
                   <th className="py-2.5 pr-3 font-medium">Item</th>
                   <th className="py-2.5 pr-3 font-medium">Supplier</th>
                   <th className="py-2.5 pr-3 text-right font-medium">Qty Sold</th>
+                  {showRates && <th className="py-2.5 pr-3 text-right font-medium">Rate / Amt</th>}
                   <th className="py-2.5 pr-3 font-medium">Buyer / Ref</th>
                   <th className="py-2.5 pr-3 font-medium">Status</th>
                   <th className="py-2.5 pr-4 text-right font-medium">Actions</th>
@@ -942,6 +1025,24 @@ export default function DashboardPage() {
                     <td className={`py-2.5 pr-3 text-right whitespace-nowrap tabular-nums font-semibold ${sale.voided_at ? "line-through font-normal" : ""}`}>
                       {sale.quantity_sold} <span className="font-normal text-subtle">{sale.primary_unit}</span>
                     </td>
+                    {showRates && (
+                      <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums">
+                        {sale.sale_rate !== null && sale.sale_rate !== undefined ? (
+                          <div>
+                            <span className="text-muted">₹{sale.sale_rate}</span>
+                            {!sale.voided_at && (
+                              <span className="block text-[10px] font-semibold text-ok">
+                                {formatInr(
+                                  (toHundredths(sale.quantity_sold) / 100) * Number(sale.sale_rate)
+                                )}
+                              </span>
+                            )}
+                          </div>
+                        ) : (
+                          <span className="text-subtle">—</span>
+                        )}
+                      </td>
+                    )}
                     <td className="py-2.5 pr-3">
                       {sale.outbound_party_name ? (
                         <>
@@ -1125,5 +1226,19 @@ export default function DashboardPage() {
         />
       )}
     </main>
+  );
+}
+
+export default function DashboardPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-sm text-muted">
+          Loading dashboard...
+        </main>
+      }
+    >
+      <DashboardContent />
+    </Suspense>
   );
 }

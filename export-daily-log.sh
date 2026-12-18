@@ -20,7 +20,6 @@ else
   exit 1
 fi
 
-# Detect host timezone so midnight boundaries match local time.
 if command -v timedatectl >/dev/null 2>&1; then
   TZ_NAME="$(timedatectl show -p Timezone --value 2>/dev/null || true)"
 else
@@ -85,26 +84,6 @@ EXPORTED_AT="$(date '+%Y-%m-%d %H:%M:%S %Z (%z)')"
     done
 
     echo ""
-    echo "Summary by Person:"
-    run_psql "
-      SELECT
-        CASE
-          WHEN actor_name IS NOT NULL AND actor_username IS NOT NULL THEN actor_name || ' (@' || actor_username || ')'
-          WHEN actor_username IS NOT NULL THEN '@' || actor_username
-          WHEN actor_name IS NOT NULL THEN actor_name
-          ELSE 'System'
-        END AS person,
-        count(*)
-      FROM change_logs
-      WHERE created_at::date = DATE '${TARGET_DATE}'
-      GROUP BY 1
-      ORDER BY count(*) DESC, 1;
-    " | while IFS=$'\t' read -r person cnt; do
-      [ -z "$person" ] && continue
-      printf "  - %-22s : %s\n" "$person" "$cnt"
-    done
-
-    echo ""
     echo "------------------------------------------------------------------------"
     echo "DETAILED LOG (chronological)"
     echo "------------------------------------------------------------------------"
@@ -114,25 +93,19 @@ EXPORTED_AT="$(date '+%Y-%m-%d %H:%M:%S %Z (%z)')"
     run_psql "
       SELECT to_char(created_at, 'HH24:MI:SS'),
              action,
-             CASE
-               WHEN actor_name IS NOT NULL AND actor_username IS NOT NULL THEN actor_name || ' (@' || actor_username || ')'
-               WHEN actor_username IS NOT NULL THEN '@' || actor_username
-               WHEN actor_name IS NOT NULL THEN actor_name
-               ELSE 'System'
-             END AS person,
              entity_type,
              COALESCE(entity_ref, ''),
              replace(replace(summary, E'\r', ' '), E'\n', ' ')
       FROM change_logs
       WHERE created_at::date = DATE '${TARGET_DATE}'
       ORDER BY created_at ASC, id ASC;
-    " | while IFS=$'\t' read -r ts action person entity_type entity_ref summary; do
+    " | while IFS=$'\t' read -r ts action entity_type entity_ref summary; do
       [ -z "$ts" ] && continue
       idx=$((idx + 1))
       if [ -n "$entity_ref" ]; then
-        echo "[${idx}] ${ts} | ${action} | by ${person} | ${entity_type} | ${entity_ref}"
+        echo "[${idx}] ${ts} | ${action} | ${entity_type} | ${entity_ref}"
       else
-        echo "[${idx}] ${ts} | ${action} | by ${person} | ${entity_type}"
+        echo "[${idx}] ${ts} | ${action} | ${entity_type}"
       fi
       echo "    ${summary}"
       echo ""

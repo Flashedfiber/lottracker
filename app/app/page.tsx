@@ -5,10 +5,13 @@ import Link from "next/link";
 import {
   SaleRow,
   StockRow,
+  computeInventoryValuation,
   daysSince,
   formatHundredths,
+  formatInr,
   sumByUnit,
 } from "@/lib/stock";
+import { useShowRates } from "@/lib/rates-pref";
 import type { ChangeLogRow } from "@/lib/changelog";
 
 const iconProps = {
@@ -110,6 +113,7 @@ export default function Home() {
   const [sales, setSales] = useState<SaleRow[]>([]);
   const [recentLogs, setRecentLogs] = useState<ChangeLogRow[]>([]);
   const [loadedAt, setLoadedAt] = useState<number>(0);
+  const [showRates] = useShowRates();
 
   useEffect(() => {
     let active = true;
@@ -141,12 +145,15 @@ export default function Home() {
       sales.filter((s) => !s.voided_at).map((s) => s.sale_id)
     ).size;
 
+    const valuation = computeInventoryValuation(activeStock);
+
     return {
       activeGrs: activeStock.length,
       totalGrs: stock.length,
       totals,
       aging60,
       distinctActiveSales,
+      valuation,
     };
   }, [stock, sales, loadedAt]);
 
@@ -161,6 +168,12 @@ export default function Home() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={`/api/export/xlsx?rates=${showRates ? "1" : "0"}`}
+            className="rounded-lg border bg-surface px-3.5 py-2 text-sm font-medium hover:bg-soft transition-colors"
+          >
+            Export Excel (.xlsx)
+          </a>
           <Link
             href="/inbound"
             className="rounded-lg bg-accent text-accent-ink px-4 py-2 text-sm font-medium hover:opacity-90 transition-opacity"
@@ -177,7 +190,7 @@ export default function Home() {
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+      <div className={`grid grid-cols-2 ${showRates ? "lg:grid-cols-5" : "lg:grid-cols-4"} gap-3.5`}>
         <div className="rounded-xl border bg-surface p-4">
           <p className="text-xs font-medium text-muted">Active GR Lots</p>
           <p className="text-2xl font-semibold tabular-nums mt-1">{stats.activeGrs}</p>
@@ -201,6 +214,18 @@ export default function Home() {
             )}
           </div>
         </div>
+
+        {showRates && (
+          <div className="rounded-xl border bg-surface p-4">
+            <p className="text-xs font-medium text-muted">Live Stock Value</p>
+            <p className="text-2xl font-semibold tabular-nums mt-1 text-ok">
+              {formatInr(stats.valuation.totalValue)}
+            </p>
+            <p className="text-xs text-subtle mt-1">
+              {stats.valuation.pricedCount}/{stats.valuation.totalCount} active GRs priced
+            </p>
+          </div>
+        )}
 
         <div className="rounded-xl border bg-surface p-4">
           <p className="text-xs font-medium text-muted">Active Sales Logged</p>
@@ -274,11 +299,6 @@ export default function Home() {
                   <span className="font-mono text-[11px] rounded bg-soft px-1.5 py-0.5 text-muted mr-2">
                     {log.action}
                   </span>
-                  {(log.actor_name || log.actor_username) && (
-                    <span className="rounded-full bg-accent-soft text-accent px-2 py-0.5 text-[10px] font-semibold mr-2">
-                      {log.actor_name || `@${log.actor_username}`}
-                    </span>
-                  )}
                   <span className="text-ink">{log.summary}</span>
                 </div>
                 <span className="text-[11px] text-subtle tabular-nums shrink-0">

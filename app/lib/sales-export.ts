@@ -29,6 +29,7 @@ export async function queryFilteredSales(filters: SalesFilterOptions): Promise<S
   const rows: SaleRow[] = await prisma.$queryRaw`
     SELECT s.id AS sale_id, o.id AS line_id, s.sale_code, s.outbound_party_name, s.buyer_ref, s.sold_date, s.voided_at,
            trim_scale(o.quantity_sold)::text AS quantity_sold,
+           trim_scale(o.sale_rate)::text AS sale_rate,
            p.gr_number, p.item_description, p.party_name, p.bill_number, p.primary_unit
     FROM outbound_entries o
     JOIN sales s ON s.id = o.sale_id

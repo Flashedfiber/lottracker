@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
 import { verifyEditRequest } from "@/lib/edit-auth";
-import { getActorFromRequest } from "@/lib/session";
 
 const QTY = /^\d+(\.\d{1,2})?$/;
 
@@ -17,6 +16,7 @@ class SaleEditError extends Error {
 type LinePatch = {
   lineId?: string;
   quantity?: string | number;
+  saleRate?: string | number | null;
 };
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -50,6 +50,8 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const lineUpdates = rawLines.map((l) => ({
     lineId: String(l.lineId ?? "").trim(),
     qty: String(l.quantity ?? "").trim(),
+    hasRate: l.saleRate !== undefined,
+    rate: l.saleRate !== undefined && l.saleRate !== null ? String(l.saleRate).trim() : "",
   }));
 
   for (const l of lineUpdates) {
@@ -58,6 +60,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
     if (!QTY.test(l.qty) || Number(l.qty) <= 0) {
       return NextResponse.json({ error: "Each line quantity must be greater than 0 (max 2 decimals)." }, { status: 400 });
+    }
+    if (l.hasRate && l.rate !== "" && !QTY.test(l.rate)) {
+      return NextResponse.json({ error: "Invalid sale rate (max 2 decimals)." }, { status: 400 });
     }
   }
 
@@ -109,13 +114,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       `;
 
       const lineChangeDescriptions: string[] = [];
-      const lineChangesDetail: { gr_number: string; before: string; after: string }[] = [];
+      const lineChangesDetail: { gr_number: string; before: string; after: string; field: string }[] = [];
 
       if (lineUpdates.length > 0) {
         const currentLines = await tx.$queryRaw<
-          { id: string; parcel_id: string; quantity_sold: string; gr_number: string }[]
+          { id: string; parcel_id: string; quantity_sold: string; sale_rate: string | null; gr_number: string }[]
         >`
-          SELECT o.id, o.parcel_id, trim_scale(o.quantity_sold)::text AS quantity_sold, p.gr_number
+          SELECT o.id, o.parcel_id,
+                 trim_scale(o.quantity_sold)::text AS quantity_sold,
+                 trim_scale(o.sale_rate)::text AS sale_rate,
+                 p.gr_number
           FROM outbound_entries o
           JOIN parcels p ON p.id = o.parcel_id
           WHERE o.sale_id = ${id}
@@ -123,7 +131,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
         `;
 
         const currentById = new Map(currentLines.map((c) => [c.id, c]));
-        const changedLines: { lineId: string; parcelId: string; grNumber: string; oldQty: number; oldQtyStr: string; newQty: string }[] = [];
+        const changedQtyLines: {
+          lineId: string;
+          parcelId: string;
+          grNumber: string;
+          oldQty: number;
+          oldQtyStr: string;
+          newQty: string;
+        }[] = [];
 
         for (const u of lineUpdates) {
           const cur = currentById.get(u.lineId);
@@ -133,7 +148,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           const oldH = Math.round(Number(cur.quantity_sold) * 100);
           const newH = Math.round(Number(u.qty) * 100);
           if (oldH !== newH) {
-            changedLines.push({
+            changedQtyLines.push({
               lineId: u.lineId,
               parcelId: cur.parcel_id,
               grNumber: cur.gr_number,
@@ -142,14 +157,32 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
               newQty: u.qty,
             });
           }
+
+          if (u.hasRate) {
+            const oldRateNum = cur.sale_rate !== null ? Number(cur.sale_rate) : null;
+            const nextRateNum = u.rate !== "" ? Number(u.rate) : null;
+            if (oldRateNum !== nextRateNum) {
+              const rateSqlVal = u.rate !== "" ? u.rate : null;
+              await tx.$executeRaw`
+                UPDATE outbound_entries SET sale_rate = ${rateSqlVal}::numeric WHERE id = ${u.lineId}
+              `;
+              lineChangeDescriptions.push(`GR ${cur.gr_number} rate ${cur.sale_rate ?? "none"} -> ${u.rate || "none"}`);
+              lineChangesDetail.push({
+                gr_number: cur.gr_number,
+                field: "sale_rate",
+                before: cur.sale_rate ?? "none",
+                after: u.rate || "none",
+              });
+            }
+          }
         }
 
-        if (changedLines.length > 0) {
+        if (changedQtyLines.length > 0) {
           if (isVoided) {
             throw new SaleEditError("Voided sale: line quantities are locked.", 409);
           }
 
-          const parcelIds = Array.from(new Set(changedLines.map((c) => c.parcelId)));
+          const parcelIds = Array.from(new Set(changedQtyLines.map((c) => c.parcelId)));
           const lockedParcels = await tx.$queryRaw<
             { id: string; gr_number: string; quantity_in: string; quantity_sold: string }[]
           >`
@@ -164,7 +197,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           const parcelMap = new Map(lockedParcels.map((p) => [p.id, p]));
 
           const deltaByParcel = new Map<string, number>();
-          for (const ch of changedLines) {
+          for (const ch of changedQtyLines) {
             const deltaH = Math.round(Number(ch.newQty) * 100) - Math.round(ch.oldQty * 100);
             deltaByParcel.set(ch.parcelId, (deltaByParcel.get(ch.parcelId) || 0) + deltaH);
           }
@@ -191,12 +224,17 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             `;
           }
 
-          for (const ch of changedLines) {
+          for (const ch of changedQtyLines) {
             await tx.$executeRaw`
               UPDATE outbound_entries SET quantity_sold = ${ch.newQty}::numeric WHERE id = ${ch.lineId}
             `;
             lineChangeDescriptions.push(`GR ${ch.grNumber} qty ${ch.oldQtyStr} -> ${ch.newQty}`);
-            lineChangesDetail.push({ gr_number: ch.grNumber, before: ch.oldQtyStr, after: ch.newQty });
+            lineChangesDetail.push({
+              gr_number: ch.grNumber,
+              field: "quantity_sold",
+              before: ch.oldQtyStr,
+              after: ch.newQty,
+            });
           }
         }
       }
@@ -241,7 +279,6 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           },
           line_changes: lineChangesDetail,
         },
-        actor: getActorFromRequest(req),
       });
     });
 

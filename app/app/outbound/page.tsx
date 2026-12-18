@@ -2,7 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { formatHundredths, toHundredths } from "@/lib/stock";
+import { formatHundredths, formatInr, toHundredths } from "@/lib/stock";
+import { useShowRates } from "@/lib/rates-pref";
 import SearchableSelect, { SelectOption } from "../components/SearchableSelect";
 
 type ActiveParcel = {
@@ -14,8 +15,8 @@ type ActiveParcel = {
   bill_number: string | null;
 };
 
-type Line = { item: string; party: string; text: string; gr: string; qty: string };
-const emptyLine = (): Line => ({ item: "", party: "", text: "", gr: "", qty: "" });
+type Line = { item: string; party: string; text: string; gr: string; qty: string; rate: string };
+const emptyLine = (): Line => ({ item: "", party: "", text: "", gr: "", qty: "", rate: "" });
 
 export default function OutboundPage() {
   const [parcels, setParcels] = useState<ActiveParcel[]>([]);
@@ -28,6 +29,7 @@ export default function OutboundPage() {
   const [grHighlight, setGrHighlight] = useState(0);
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
+  const [showRates, setShowRates] = useShowRates();
 
   async function loadParcels() {
     const res = await fetch("/api/parcels/active");
@@ -204,6 +206,20 @@ export default function OutboundPage() {
     return totals;
   }, [lines, parcels]);
 
+  const totalSaleAmount = useMemo(() => {
+    let sum = 0;
+    let hasAny = false;
+    for (const l of lines) {
+      const q = Number(l.qty);
+      const r = Number(l.rate);
+      if (l.rate.trim() !== "" && Number.isFinite(q) && Number.isFinite(r) && q > 0 && r >= 0) {
+        sum += q * r;
+        hasAny = true;
+      }
+    }
+    return hasAny ? Math.round(sum * 100) / 100 : null;
+  }, [lines]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -216,7 +232,11 @@ export default function OutboundPage() {
         outboundParty,
         buyerRef,
         soldDate,
-        lines: lines.map((l) => ({ grNumber: l.gr, quantity: l.qty })),
+        lines: lines.map((l) => ({
+          grNumber: l.gr,
+          quantity: l.qty,
+          saleRate: l.rate.trim() !== "" ? l.rate.trim() : null,
+        })),
       }),
     });
     const data = await res.json();
@@ -553,6 +573,33 @@ export default function OutboundPage() {
                     </div>
                   </div>
 
+                  {showRates && (
+                    <div className="flex flex-wrap items-center gap-3 pt-1">
+                      <div className="w-44">
+                        <label className="block text-xs font-medium text-muted mb-1">
+                          Sale Rate (₹/{p?.primary_unit || "unit"}) <span className="text-subtle font-normal">(opt)</span>
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          step="0.01"
+                          value={line.rate}
+                          onChange={(e) => update(i, { rate: e.target.value })}
+                          placeholder="e.g. 175.00"
+                          className="w-full border rounded-lg px-3 py-1.5 text-sm tabular-nums"
+                        />
+                      </div>
+                      {line.rate.trim() !== "" && Number(line.qty) > 0 && (
+                        <p className="text-xs text-muted pt-5 tabular-nums">
+                          Line total:{" "}
+                          <strong className="text-ink">
+                            {formatInr(Math.round(Number(line.qty) * Number(line.rate) * 100) / 100)}
+                          </strong>
+                        </p>
+                      )}
+                    </div>
+                  )}
+
                   {p && (
                     <div className="rounded-lg bg-soft/60 px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2">
                       <span>
@@ -608,7 +655,16 @@ export default function OutboundPage() {
           </dl>
 
           <div className="rounded-lg bg-soft/60 p-3 space-y-1">
-            <p className="text-[11px] font-medium text-muted">Total Dispatch Quantity</p>
+            <div className="flex items-center justify-between">
+              <p className="text-[11px] font-medium text-muted">Total Dispatch Quantity</p>
+              <button
+                type="button"
+                onClick={() => setShowRates(!showRates)}
+                className="text-[11px] text-accent hover:underline"
+              >
+                {showRates ? "Hide ₹" : "Add ₹ rate"}
+              </button>
+            </div>
             {Object.entries(summaryByUnit).length === 0 ? (
               <p className="text-lg font-semibold tabular-nums text-subtle">0</p>
             ) : (
@@ -618,6 +674,11 @@ export default function OutboundPage() {
                   <span className="text-xs font-normal capitalize text-muted">{unit}</span>
                 </p>
               ))
+            )}
+            {showRates && totalSaleAmount !== null && (
+              <p className="text-sm font-semibold text-ok tabular-nums pt-1 border-t border-line">
+                Total Value: {formatInr(totalSaleAmount)}
+              </p>
             )}
           </div>
 

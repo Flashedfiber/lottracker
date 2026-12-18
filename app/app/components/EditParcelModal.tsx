@@ -26,6 +26,9 @@ export default function EditParcelModal({
   const [unitQuantity, setUnitQuantity] = useState(
     parcel.unit_quantity !== null && parcel.unit_quantity !== undefined ? String(parcel.unit_quantity) : ""
   );
+  const [purchaseRate, setPurchaseRate] = useState(
+    parcel.purchase_rate !== null && parcel.purchase_rate !== undefined ? String(parcel.purchase_rate) : ""
+  );
   const [receivedDate, setReceivedDate] = useState(toDateInputValue(parcel.received_date));
 
   const [items, setItems] = useState<ItemOption[]>([]);
@@ -75,6 +78,7 @@ export default function EditParcelModal({
         quantityIn,
         primaryUnit,
         unitQuantity,
+        purchaseRate,
         receivedDate,
       }),
     });
@@ -222,15 +226,28 @@ export default function EditParcelModal({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Received Date</label>
+              <label className="block text-xs font-medium mb-1">Purchase Rate ₹ (optional)</label>
               <input
-                type="date"
-                required
-                value={receivedDate}
-                onChange={(e) => setReceivedDate(e.target.value)}
+                type="number"
+                min={0}
+                step="0.01"
+                value={purchaseRate}
+                onChange={(e) => setPurchaseRate(e.target.value)}
+                placeholder="₹ per unit"
                 className="w-full border rounded-lg px-3 py-1.5"
               />
             </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-medium mb-1">Received Date</label>
+            <input
+              type="date"
+              required
+              value={receivedDate}
+              onChange={(e) => setReceivedDate(e.target.value)}
+              className="w-full border rounded-lg px-3 py-1.5"
+            />
           </div>
 
           {error && <p className="text-xs text-danger">{error}</p>}

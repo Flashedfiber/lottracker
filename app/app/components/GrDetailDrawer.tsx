@@ -7,10 +7,12 @@ import {
   StockRow,
   daysSince,
   formatHundredths,
+  formatInr,
   formatNumber,
   isRemnantRow,
   toHundredths,
 } from "@/lib/stock";
+import { useShowRates } from "@/lib/rates-pref";
 
 export default function GrDetailDrawer({
   parcel,
@@ -43,6 +45,7 @@ export default function GrDetailDrawer({
   const [showClosePass, setShowClosePass] = useState(false);
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
+  const [showRates] = useShowRates();
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
@@ -190,6 +193,26 @@ export default function GrDetailDrawer({
               {parcel.unit_quantity ? `${parcel.unit_quantity} T/B` : "—"}
             </p>
           </div>
+          {showRates && (
+            <>
+              <div>
+                <p className="text-muted">Purchase Rate</p>
+                <p className="font-medium mt-0.5 tabular-nums">
+                  {parcel.purchase_rate !== null && parcel.purchase_rate !== undefined
+                    ? `₹${parcel.purchase_rate}/${parcel.primary_unit || "unit"}`
+                    : "—"}
+                </p>
+              </div>
+              <div>
+                <p className="text-muted">Remaining Stock Value</p>
+                <p className="font-semibold mt-0.5 tabular-nums text-ok">
+                  {parcel.purchase_rate !== null && parcel.purchase_rate !== undefined
+                    ? formatInr((remH / 100) * Number(parcel.purchase_rate))
+                    : "—"}
+                </p>
+              </div>
+            </>
+          )}
           <div className="col-span-2 pt-2 border-t border-line flex items-center justify-between gap-2">
             <div>
               <p className="text-muted">Purchase Bill Payment</p>
@@ -399,6 +422,11 @@ export default function GrDetailDrawer({
                     </div>
                     <span className={`font-semibold tabular-nums ${line.voided_at ? "line-through" : ""}`}>
                       -{line.quantity_sold} {line.primary_unit}
+                      {showRates && line.sale_rate !== null && line.sale_rate !== undefined && (
+                        <span className="ml-1.5 text-[11px] font-normal text-muted">
+                          @ ₹{line.sale_rate}
+                        </span>
+                      )}
                     </span>
                   </div>
 

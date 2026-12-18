@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
-import { getActorFromRequest } from "@/lib/session";
 
 type PartyRow = { id: string; name: string; party_type: "inbound" | "outbound" };
 
@@ -52,7 +51,6 @@ export async function POST(req: NextRequest) {
       entityRef: inserted[0].name,
       summary: `Added ${type} party "${inserted[0].name}"`,
       details: { name: inserted[0].name, party_type: type },
-      actor: getActorFromRequest(req),
     });
 
     return inserted[0];

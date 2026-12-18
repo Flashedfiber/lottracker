@@ -26,6 +26,14 @@ export default function EditSaleModal({
   const [lineQtys, setLineQtys] = useState<Record<string, string>>(() =>
     Object.fromEntries(saleLines.map((l) => [l.line_id, String(l.quantity_sold)]))
   );
+  const [lineRates, setLineRates] = useState<Record<string, string>>(() =>
+    Object.fromEntries(
+      saleLines.map((l) => [
+        l.line_id,
+        l.sale_rate !== null && l.sale_rate !== undefined ? String(l.sale_rate) : "",
+      ])
+    )
+  );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -65,7 +73,7 @@ export default function EditSaleModal({
       outboundParty: string;
       buyerRef: string;
       soldDate: string;
-      lines?: { lineId: string; quantity: string }[];
+      lines?: { lineId: string; quantity: string; saleRate: string }[];
     } = {
       saleCode,
       outboundParty,
@@ -77,6 +85,7 @@ export default function EditSaleModal({
       payload.lines = saleLines.map((l) => ({
         lineId: l.line_id,
         quantity: lineQtys[l.line_id] ?? String(l.quantity_sold),
+        saleRate: lineRates[l.line_id] ?? "",
       }));
     }
 
@@ -206,7 +215,7 @@ export default function EditSaleModal({
                       {line.party_name ? ` · ${line.party_name}` : ""}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
                     <input
                       type="number"
                       required
@@ -217,9 +226,23 @@ export default function EditSaleModal({
                       onChange={(e) =>
                         setLineQtys((cur) => ({ ...cur, [line.line_id]: e.target.value }))
                       }
-                      className="w-24 border rounded-lg px-2 py-1 text-xs text-right disabled:opacity-50"
+                      aria-label={`Quantity for ${line.gr_number}`}
+                      className="w-20 border rounded-lg px-2 py-1 text-xs text-right disabled:opacity-50"
                     />
-                    <span className="text-[11px] text-subtle w-10">{line.primary_unit}</span>
+                    <span className="text-[11px] text-subtle w-9">{line.primary_unit}</span>
+                    <input
+                      type="number"
+                      min={0}
+                      step="0.01"
+                      disabled={isVoided}
+                      value={lineRates[line.line_id] ?? ""}
+                      onChange={(e) =>
+                        setLineRates((cur) => ({ ...cur, [line.line_id]: e.target.value }))
+                      }
+                      placeholder="₹ rate"
+                      aria-label={`Sale rate for ${line.gr_number}`}
+                      className="w-20 border rounded-lg px-2 py-1 text-xs text-right disabled:opacity-50"
+                    />
                   </div>
                 </div>
               ))}

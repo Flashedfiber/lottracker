@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
 import { verifyEditRequest } from "@/lib/edit-auth";
-import { getActorFromRequest } from "@/lib/session";
 
 class PayParcelError extends Error {
   status: number;
@@ -129,7 +128,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             settled_count: settledCount,
             pending_count: pendingCount,
           },
-          actor: getActorFromRequest(req),
         });
       } else {
         await tx.$executeRaw`
@@ -149,7 +147,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
             bill_number: target.bill_number,
             party_name: target.party_name,
           },
-          actor: getActorFromRequest(req),
         });
       }
 

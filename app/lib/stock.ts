@@ -14,6 +14,7 @@ export type StockRow = {
   is_active: boolean;
   paid_at: string | null;
   payment_note: string | null;
+  purchase_rate: number | string | null;
 };
 
 export type SaleRow = {
@@ -26,6 +27,7 @@ export type SaleRow = {
   outbound_party_name: string | null;
   bill_number: string | null;
   quantity_sold: number | string;
+  sale_rate: number | string | null;
   primary_unit: string | null;
   buyer_ref: string | null;
   sold_date: string;
@@ -65,6 +67,35 @@ export function formatHundredths(hundredths: number): string {
 
 export function formatNumber(value: number | string | null | undefined): string {
   return formatHundredths(toHundredths(value));
+}
+
+export function formatInr(amount: number): string {
+  return `₹${amount.toLocaleString("en-IN", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  })}`;
+}
+
+export function computeInventoryValuation(rows: StockRow[]): {
+  totalValue: number;
+  pricedCount: number;
+  totalCount: number;
+} {
+  let totalValue = 0;
+  let pricedCount = 0;
+  for (const r of rows) {
+    if (!r.is_active) continue;
+    const rate = r.purchase_rate !== null && r.purchase_rate !== undefined && r.purchase_rate !== "" ? Number(r.purchase_rate) : NaN;
+    if (Number.isFinite(rate) && rate >= 0) {
+      pricedCount += 1;
+      totalValue += (toHundredths(r.quantity_remaining) / 100) * rate;
+    }
+  }
+  return {
+    totalValue: Math.round(totalValue * 100) / 100,
+    pricedCount,
+    totalCount: rows.filter((r) => r.is_active).length,
+  };
 }
 
 export function sumByUnit(rows: StockRow[]): Record<string, number> {

@@ -6,14 +6,17 @@ import {
   DEFAULT_REMNANT_THRESHOLD,
   SaleRow,
   StockRow,
+  computeInventoryValuation,
   dateKeyInOffset,
   daysSince,
   formatHundredths,
+  formatInr,
   formatNumber,
   getAvailableUnits,
   isRemnantRow,
   toHundredths,
 } from "@/lib/stock";
+import { useShowRates } from "@/lib/rates-pref";
 import StockBreakdownChart from "../components/StockBreakdownChart";
 import FlowTrendChart from "../components/FlowTrendChart";
 import StockAgingSection from "../components/StockAgingSection";
@@ -47,6 +50,7 @@ export default function AnalyticsPage() {
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
   const [slipSaleId, setSlipSaleId] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [showRates] = useShowRates();
 
   const loadAll = useCallback(async () => {
     const [stockRes, salesRes] = await Promise.all([fetch("/api/stock"), fetch("/api/sales")]);
@@ -89,6 +93,7 @@ export default function AnalyticsPage() {
   );
 
   const activeUnitStock = useMemo(() => unitStock.filter((s) => s.is_active), [unitStock]);
+  const unitValuation = useMemo(() => computeInventoryValuation(activeUnitStock), [activeUnitStock]);
 
   const flowStock = useMemo(() => {
     if (!dateFrom && !dateTo) return stock;
@@ -207,6 +212,12 @@ export default function AnalyticsPage() {
             {lastUpdated && (
               <span className="text-subtle">Updated {lastUpdated.toLocaleTimeString()}</span>
             )}
+            <a
+              href={`/api/export/xlsx?rates=${showRates ? "1" : "0"}&tz=${tzOffsetMinutes}`}
+              className="rounded-lg border bg-surface px-3 py-1.5 font-medium hover:bg-soft transition-colors"
+            >
+              Export Excel (.xlsx)
+            </a>
             <button
               type="button"
               onClick={() => loadAll()}
@@ -302,7 +313,7 @@ export default function AnalyticsPage() {
         ) : (
           <>
             {/* KPI strip */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className={`grid grid-cols-2 ${showRates ? "lg:grid-cols-5" : "lg:grid-cols-4"} gap-3.5`}>
               <div className="rounded-xl border bg-surface p-4">
                 <p className="text-xs font-medium text-muted">Present Stock ({unit})</p>
                 <p className="text-2xl font-semibold tabular-nums mt-1">
@@ -312,6 +323,18 @@ export default function AnalyticsPage() {
                   {activeUnitStock.length} active of {unitStock.length} GRs
                 </p>
               </div>
+
+              {showRates && (
+                <div className="rounded-xl border bg-surface p-4">
+                  <p className="text-xs font-medium text-muted">Live Stock Value</p>
+                  <p className="text-2xl font-semibold tabular-nums mt-1 text-ok">
+                    {formatInr(unitValuation.totalValue)}
+                  </p>
+                  <p className="text-xs text-subtle mt-1">
+                    {unitValuation.pricedCount}/{unitValuation.totalCount} active GRs priced
+                  </p>
+                </div>
+              )}
 
               <div className="rounded-xl border bg-surface p-4">
                 <p className="text-xs font-medium text-muted">All-Time Sell-Through</p>

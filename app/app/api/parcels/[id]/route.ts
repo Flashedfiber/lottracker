@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
 import { verifyEditRequest } from "@/lib/edit-auth";
-import { getActorFromRequest } from "@/lib/session";
 
 const QTY = /^\d+(\.\d{1,2})?$/;
 
@@ -29,6 +28,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const primaryUnit = String(body.primaryUnit ?? "").trim();
   const receivedDate = body.receivedDate ? String(body.receivedDate).trim() : "";
   const unitQuantity = body.unitQuantity !== undefined && body.unitQuantity !== null ? String(body.unitQuantity).trim() : "";
+  const purchaseRateStr = body.purchaseRate !== undefined && body.purchaseRate !== null ? String(body.purchaseRate).trim() : "";
   const cleanPartyName = typeof body.partyName === "string" ? body.partyName.trim() : "";
   const billNumber = typeof body.billNumber === "string" ? body.billNumber.trim() : "";
 
@@ -46,6 +46,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
   if (unitQuantity && !QTY.test(unitQuantity)) {
     return NextResponse.json({ error: "Invalid Taka/Bales quantity." }, { status: 400 });
+  }
+  if (purchaseRateStr && !QTY.test(purchaseRateStr)) {
+    return NextResponse.json({ error: "Invalid purchase rate." }, { status: 400 });
   }
   if (!receivedDate || Number.isNaN(new Date(receivedDate).getTime())) {
     return NextResponse.json({ error: "Valid received date is required." }, { status: 400 });
@@ -86,6 +89,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           quantity_sold: string;
           primary_unit: string | null;
           unit_quantity: string | null;
+          purchase_rate: string | null;
           party_name: string | null;
           bill_number: string | null;
           received_date: Date;
@@ -96,6 +100,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
                trim_scale(quantity_sold)::text AS quantity_sold,
                primary_unit,
                trim_scale(unit_quantity)::text AS unit_quantity,
+               trim_scale(purchase_rate)::text AS purchase_rate,
                party_name, bill_number, received_date
         FROM parcels
         WHERE id = ${id}
@@ -117,6 +122,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const nextReceived = new Date(receivedDate);
       const nextBill = billNumber || null;
       const nextUnitQty = unitQuantity ? Number(unitQuantity) : null;
+      const nextRate = purchaseRateStr !== "" ? Number(purchaseRateStr) : null;
 
       const saved = await tx.parcels.update({
         where: { id },
@@ -128,6 +134,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
           received_date: nextReceived,
           unit_quantity: nextUnitQty,
           quantity_unit: unitQuantity ? "taka_bale" : null,
+          purchase_rate: nextRate,
           party_name: partyCanonical,
           bill_number: nextBill,
         },
@@ -147,6 +154,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
       const prevUnitQtyNum = prev.unit_quantity !== null ? Number(prev.unit_quantity) : null;
       if (prevUnitQtyNum !== nextUnitQty) {
         diffs.push(`taka/bales ${prev.unit_quantity ?? "none"} -> ${unitQuantity || "none"}`);
+      }
+      const prevRateNum = prev.purchase_rate !== null ? Number(prev.purchase_rate) : null;
+      if (prevRateNum !== nextRate) {
+        diffs.push(`purchase_rate ${prev.purchase_rate ?? "none"} -> ${purchaseRateStr || "none"}`);
       }
       const prevDateStr = prev.received_date.toISOString().slice(0, 10);
       const nextDateStr = nextReceived.toISOString().slice(0, 10);
@@ -173,6 +184,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             party_name: prev.party_name,
             bill_number: prev.bill_number,
             unit_quantity: prev.unit_quantity,
+            purchase_rate: prev.purchase_rate,
             received_date: prevDateStr,
           },
           after: {
@@ -183,10 +195,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
             party_name: partyCanonical,
             bill_number: nextBill,
             unit_quantity: unitQuantity || null,
+            purchase_rate: purchaseRateStr || null,
             received_date: nextDateStr,
           },
         },
-        actor: getActorFromRequest(req),
       });
 
       return saved;

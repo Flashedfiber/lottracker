@@ -15,8 +15,12 @@ const ACTION_BADGE: Record<string, { label: string; color: string }> = {
   SALE_VOIDED: { label: "Voided", color: "#f43f5e" },
   ITEM_ADDED: { label: "New Item", color: "#06b6d4" },
   PARTY_ADDED: { label: "New Party", color: "#ec4899" },
-  USER_ADDED: { label: "New User", color: "#14b8a6" },
-  USER_UPDATED: { label: "User Edit", color: "#a855f7" },
+};
+
+type SummaryPreview = {
+  date: string;
+  text: string;
+  telegramConfigured: boolean;
 };
 
 function todayLocalDate(): string {
@@ -33,10 +37,12 @@ export default function LogsPage() {
   const [mode, setMode] = useState<"day" | "recent">("day");
   const [date, setDate] = useState<string>(() => todayLocalDate());
   const [actionFilter, setActionFilter] = useState<string>("ALL");
-  const [actorFilter, setActorFilter] = useState<string>("ALL");
   const [logs, setLogs] = useState<ChangeLogRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [savingBackup, setSavingBackup] = useState(false);
+  const [sendingTelegram, setSendingTelegram] = useState(false);
+  const [summaryPreview, setSummaryPreview] = useState<SummaryPreview | null>(null);
+  const [copiedSummary, setCopiedSummary] = useState(false);
   const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -77,6 +83,20 @@ export default function LogsPage() {
     };
   }, [mode, date, tzOffset]);
 
+  // Load EOD summary preview for the selected date.
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/summary/daily?date=${encodeURIComponent(date)}&tz=${tzOffset}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json: SummaryPreview | null) => {
+        if (active && json) setSummaryPreview(json);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [date, tzOffset]);
+
   const actionCounts = useMemo(() => {
     const map = new Map<string, number>();
     for (const l of logs) {
@@ -85,35 +105,9 @@ export default function LogsPage() {
     return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
   }, [logs]);
 
-  const actorCounts = useMemo(() => {
-    const map = new Map<string, { label: string; count: number }>();
-    for (const l of logs) {
-      const key = l.actor_username || "__system__";
-      const label = l.actor_name
-        ? l.actor_username
-          ? `${l.actor_name} (@${l.actor_username})`
-          : l.actor_name
-        : l.actor_username
-          ? `@${l.actor_username}`
-          : "System";
-      const cur = map.get(key) ?? { label, count: 0 };
-      cur.count += 1;
-      map.set(key, cur);
-    }
-    return Array.from(map.entries()).sort((a, b) => b[1].count - a[1].count);
-  }, [logs]);
-
   const filteredLogs = useMemo(
-    () =>
-      logs.filter((l) => {
-        if (actionFilter !== "ALL" && l.action !== actionFilter) return false;
-        if (actorFilter !== "ALL") {
-          const key = l.actor_username || "__system__";
-          if (key !== actorFilter) return false;
-        }
-        return true;
-      }),
-    [logs, actionFilter, actorFilter]
+    () => (actionFilter === "ALL" ? logs : logs.filter((l) => l.action === actionFilter)),
+    [logs, actionFilter]
   );
 
   async function handleSaveToBackup() {
@@ -136,17 +130,49 @@ export default function LogsPage() {
     setSavingBackup(false);
   }
 
+  async function handleSendTelegram() {
+    setSendingTelegram(true);
+    setBanner(null);
+    const res = await fetch("/api/summary/daily", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date, tz: tzOffset }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setBanner({
+        type: "success",
+        text: `End-of-Day summary for ${date} sent to Telegram!`,
+      });
+    } else {
+      setBanner({
+        type: "error",
+        text: data.error || "Failed to send Telegram summary.",
+      });
+    }
+    setSendingTelegram(false);
+  }
+
+  async function handleCopySummary() {
+    if (!summaryPreview) return;
+    try {
+      await navigator.clipboard.writeText(summaryPreview.text);
+      setCopiedSummary(true);
+      setTimeout(() => setCopiedSummary(false), 2000);
+    } catch {}
+  }
+
   return (
     <main className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Daily Change Log</h1>
+          <h1 className="text-2xl font-semibold tracking-tight">Daily Change Log &amp; EOD Summary</h1>
           <p className="text-xs text-muted mt-0.5">
-            Full audit trail of every stock change. Auto-exported to{" "}
+            Full audit trail auto-exported to{" "}
             <code className="font-mono text-ink bg-soft px-1.5 py-0.5 rounded">
               backups/daily-logs/changes_YYYY-MM-DD.txt
             </code>{" "}
-            daily at 12:00 AM.
+            at 12:00 AM, plus automated 8:00 PM Telegram summary.
           </p>
         </div>
 
@@ -182,6 +208,56 @@ export default function LogsPage() {
           </button>
         </div>
       )}
+
+      {/* End-of-Day Telegram Summary Card */}
+      <section className="rounded-xl border bg-surface p-4 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold">End-of-Day Summary ({date})</h2>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${
+                  summaryPreview?.telegramConfigured
+                    ? "bg-ok-soft text-ok"
+                    : "bg-warn-soft text-warn"
+                }`}
+              >
+                {summaryPreview?.telegramConfigured
+                  ? "Telegram Connected · 8:00 PM IST"
+                  : "Set TELEGRAM_BOT_TOKEN & CHAT_ID in .env"}
+              </span>
+            </div>
+            <p className="text-xs text-muted mt-0.5">
+              Totals received, dispatched, net stock change, closing inventory, and any edits/voids.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <button
+              type="button"
+              onClick={handleCopySummary}
+              disabled={!summaryPreview}
+              className="rounded-lg border px-3 py-1.5 font-medium hover:bg-soft disabled:opacity-50"
+            >
+              {copiedSummary ? "Copied!" : "Copy Text"}
+            </button>
+            <button
+              type="button"
+              onClick={handleSendTelegram}
+              disabled={sendingTelegram}
+              className="rounded-lg bg-accent text-accent-ink px-3.5 py-1.5 font-medium hover:opacity-90 disabled:opacity-50"
+            >
+              {sendingTelegram ? "Sending..." : "Send to Telegram Now"}
+            </button>
+          </div>
+        </div>
+
+        {summaryPreview && (
+          <pre className="rounded-lg border bg-input p-3 text-xs font-mono whitespace-pre-wrap text-ink leading-relaxed">
+            {summaryPreview.text}
+          </pre>
+        )}
+      </section>
 
       {/* Filter toolbar */}
       <div className="rounded-xl border bg-surface p-3 space-y-3 text-xs">
@@ -240,26 +316,9 @@ export default function LogsPage() {
                 setMode("day");
                 setDate(e.target.value);
                 setActionFilter("ALL");
-                setActorFilter("ALL");
               }}
               className="border rounded-lg px-2.5 py-1.5"
             />
-
-            {actorCounts.length > 0 && (
-              <select
-                aria-label="Filter by person"
-                value={actorFilter}
-                onChange={(e) => setActorFilter(e.target.value)}
-                className="border rounded-lg px-2.5 py-1.5"
-              >
-                <option value="ALL">All people ({logs.length})</option>
-                {actorCounts.map(([key, info]) => (
-                  <option key={key} value={key}>
-                    {info.label} ({info.count})
-                  </option>
-                ))}
-              </select>
-            )}
           </div>
 
           <button
@@ -327,15 +386,6 @@ export default function LogsPage() {
                         style={{ backgroundColor: `${meta.color}22`, color: meta.color }}
                       >
                         {meta.label}
-                      </span>
-                      <span className="rounded-full bg-accent-soft text-accent px-2 py-0.5 text-[10px] font-semibold">
-                        {row.actor_name
-                          ? row.actor_username
-                            ? `${row.actor_name} (@${row.actor_username})`
-                            : row.actor_name
-                          : row.actor_username
-                            ? `@${row.actor_username}`
-                            : "System"}
                       </span>
                       {row.entity_ref && (
                         <span className="font-mono font-semibold text-ink">{row.entity_ref}</span>
