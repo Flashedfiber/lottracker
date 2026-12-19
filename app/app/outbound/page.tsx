@@ -165,7 +165,8 @@ export default function OutboundPage() {
   }
 
   const ready =
-    (outboundParty.trim() !== "" || buyerRef.trim() !== "") &&
+    buyerRef.trim() !== "" &&
+    soldDate.trim() !== "" &&
     lines.every((l) => l.gr && l.qty);
 
   const summaryByUnit = useMemo(() => {
@@ -195,6 +196,14 @@ export default function OutboundPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!buyerRef.trim()) {
+      toast.error("Invoice / Ref is required.");
+      return;
+    }
+    if (!soldDate.trim()) {
+      toast.error("Sale Date is required.");
+      return;
+    }
     setLoading(true);
 
     const res = await fetch("/api/outbound", {
@@ -275,14 +284,11 @@ export default function OutboundPage() {
 
               <div>
                 <label className="block text-xs font-medium text-muted mb-1.5">
-                  Invoice / Ref{" "}
-                  <span className="text-subtle font-normal">
-                    ({outboundParty ? "optional" : "required if no buyer"})
-                  </span>
+                  Invoice / Ref <span className="text-danger">*</span>
                 </label>
                 <input
                   type="text"
-                  required={!outboundParty}
+                  required
                   value={buyerRef}
                   onChange={(e) => setBuyerRef(e.target.value)}
                   placeholder="e.g. 388 or invoice note"
@@ -292,10 +298,11 @@ export default function OutboundPage() {
 
               <div>
                 <label className="block text-xs font-medium text-muted mb-1.5">
-                  Sale Date <span className="text-subtle font-normal">(defaults to today)</span>
+                  Sale Date <span className="text-danger">*</span>
                 </label>
                 <input
                   type="date"
+                  required
                   value={soldDate}
                   onChange={(e) => setSoldDate(e.target.value)}
                   className="w-full border rounded-lg px-3 py-2 text-sm"
@@ -600,7 +607,7 @@ export default function OutboundPage() {
             </div>
             <div className="flex justify-between gap-2 py-1.5 border-b border-line">
               <dt className="text-muted">Sale Date</dt>
-              <dd className="text-right">{soldDate || "Today"}</dd>
+              <dd className="text-right">{soldDate || "—"}</dd>
             </div>
             <div className="flex justify-between gap-2 py-1.5 border-b border-line">
               <dt className="text-muted">Line Items</dt>

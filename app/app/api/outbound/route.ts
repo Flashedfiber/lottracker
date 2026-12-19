@@ -44,11 +44,11 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const soldDateVal = soldDateInput ? new Date(soldDateInput) : new Date();
+    const soldDateVal = new Date(soldDateInput);
     const result = await prisma.$transaction(async (tx) => {
       const sale = await tx.$queryRaw<{ id: string; sale_code: string }[]>`
         INSERT INTO sales (outbound_party_name, buyer_ref, sold_date)
-        VALUES (${outboundPartyCanonical}, ${buyerRef || null}, ${soldDateVal})
+        VALUES (${outboundPartyCanonical}, ${buyerRef}, ${soldDateVal})
         RETURNING id, sale_code
       `;
 
@@ -112,7 +112,7 @@ export async function POST(req: NextRequest) {
         details: {
           sale_code: sale[0].sale_code,
           outbound_party_name: outboundPartyCanonical,
-          buyer_ref: buyerRef || null,
+          buyer_ref: buyerRef,
           sold_date: soldDateVal.toISOString(),
           lines: loggedLines,
         },

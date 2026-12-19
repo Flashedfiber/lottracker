@@ -95,8 +95,10 @@ export const parcelPatchSchema = z.object({
 export const outboundSchema = z
   .object({
     outboundParty: trimmedString,
-    buyerRef: trimmedString,
-    soldDate: optionalDateStr("sale date"),
+    buyerRef: trimmedString.refine((s) => s.length > 0, {
+      message: "Invoice / Ref is required.",
+    }),
+    soldDate: requiredDateStr("sale date"),
     lines: z
       .array(
         z.object({
@@ -109,34 +111,29 @@ export const outboundSchema = z
       )
       .min(1, "Add at least one item."),
   })
-  .refine((d) => d.outboundParty.length > 0 || d.buyerRef.length > 0, {
-    message: "Select an Outbound Party or enter a Buyer / Invoice Ref.",
-  })
   .refine((d) => new Set(d.lines.map((l) => l.grNumber)).size === d.lines.length, {
     message: "Each GR Number can appear only once per sale.",
   });
 
-export const salePatchSchema = z
-  .object({
-    saleCode: trimmedString
-      .transform((s) => s.toUpperCase())
-      .refine((s) => s.length > 0, { message: "Sale Code is required." }),
-    outboundParty: trimmedString,
-    buyerRef: trimmedString,
-    soldDate: requiredDateStr("sale date"),
-    lines: z
-      .array(
-        z.object({
-          lineId: trimmedString.refine((s) => s.length > 0, { message: "Invalid sale line ID." }),
-          quantity: requiredPositiveQty("line quantity (max 2 decimals)"),
-          saleRate: z.optional(optionalNonNegDecimal("sale rate (max 2 decimals)")),
-        })
-      )
-      .default([]),
-  })
-  .refine((d) => d.outboundParty.length > 0 || d.buyerRef.length > 0, {
-    message: "Select an Outbound Party or enter a Buyer / Invoice Ref.",
-  });
+export const salePatchSchema = z.object({
+  saleCode: trimmedString
+    .transform((s) => s.toUpperCase())
+    .refine((s) => s.length > 0, { message: "Sale Code is required." }),
+  outboundParty: trimmedString,
+  buyerRef: trimmedString.refine((s) => s.length > 0, {
+    message: "Invoice / Ref is required.",
+  }),
+  soldDate: requiredDateStr("sale date"),
+  lines: z
+    .array(
+      z.object({
+        lineId: trimmedString.refine((s) => s.length > 0, { message: "Invalid sale line ID." }),
+        quantity: requiredPositiveQty("line quantity (max 2 decimals)"),
+        saleRate: z.optional(optionalNonNegDecimal("sale rate (max 2 decimals)")),
+      })
+    )
+    .default([]),
+});
 
 export const itemCreateSchema = z.object({
   name: trimmedString

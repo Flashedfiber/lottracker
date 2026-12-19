@@ -46,6 +46,18 @@ export default function EditSaleModal({
       openUnlockModal();
       return;
     }
+    if (!saleCode.trim()) {
+      setError("Sale Code is required.");
+      return;
+    }
+    if (!buyerRef.trim()) {
+      setError("Invoice / Ref is required.");
+      return;
+    }
+    if (!soldDate.trim()) {
+      setError("Sale Date is required.");
+      return;
+    }
     setSaving(true);
     setError(null);
 
@@ -113,7 +125,9 @@ export default function EditSaleModal({
       <form onSubmit={handleSubmit} className="space-y-3 text-sm">
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-medium mb-1">Sale Code</label>
+              <label className="block text-xs font-medium mb-1">
+                Sale Code <span className="text-danger">*</span>
+              </label>
               <input
                 type="text"
                 required
@@ -123,7 +137,9 @@ export default function EditSaleModal({
               />
             </div>
             <div>
-              <label className="block text-xs font-medium mb-1">Sale Date</label>
+              <label className="block text-xs font-medium mb-1">
+                Sale Date <span className="text-danger">*</span>
+              </label>
               <input
                 type="date"
                 required
@@ -147,11 +163,11 @@ export default function EditSaleModal({
 
           <div>
             <label className="block text-xs font-medium mb-1">
-              Invoice / Buyer Ref {!outboundParty && <span className="text-muted">(required)</span>}
+              Invoice / Buyer Ref <span className="text-danger">*</span>
             </label>
             <input
               type="text"
-              required={!outboundParty}
+              required
               value={buyerRef}
               onChange={(e) => setBuyerRef(e.target.value)}
               className="w-full border rounded-lg px-3 py-1.5"
