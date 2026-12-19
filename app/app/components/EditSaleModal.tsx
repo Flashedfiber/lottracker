@@ -50,6 +50,10 @@ export default function EditSaleModal({
       setError("Sale Code is required.");
       return;
     }
+    if (!outboundParty.trim()) {
+      setError("Outbound Party (Buyer) is required.");
+      return;
+    }
     if (!buyerRef.trim()) {
       setError("Invoice / Ref is required.");
       return;
@@ -151,13 +155,15 @@ export default function EditSaleModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1">Outbound Party (Buyer, optional)</label>
+            <label className="block text-xs font-medium mb-1">
+              Outbound Party <span className="text-danger">*</span>
+            </label>
             <SearchableSelect
+              required
               options={partyOptions.map((party) => ({ value: party, label: party }))}
               value={outboundParty}
               onChange={setOutboundParty}
               placeholder="Type or select outbound buyer..."
-              emptyLabel="No outbound party"
             />
           </div>
 

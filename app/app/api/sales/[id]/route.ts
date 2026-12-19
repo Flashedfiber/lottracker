@@ -40,19 +40,16 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     rate: l.saleRate ?? "",
   }));
 
-  let outboundPartyCanonical: string | null = null;
-  if (outboundPartyInput) {
-    const found = await prisma.$queryRaw<{ name: string }[]>`
-      SELECT name FROM parties WHERE party_type = 'outbound' AND lower(name) = lower(${outboundPartyInput})
-    `;
-    if (found.length === 0) {
-      return NextResponse.json(
-        { error: `Outbound party "${outboundPartyInput}" is not in the party list. Add it on the Parties page first.` },
-        { status: 400 }
-      );
-    }
-    outboundPartyCanonical = found[0].name;
+  const found = await prisma.$queryRaw<{ name: string }[]>`
+    SELECT name FROM parties WHERE party_type = 'outbound' AND lower(name) = lower(${outboundPartyInput})
+  `;
+  if (found.length === 0) {
+    return NextResponse.json(
+      { error: `Outbound party "${outboundPartyInput}" is not in the party list. Add it on the Parties page first.` },
+      { status: 400 }
+    );
   }
+  const outboundPartyCanonical = found[0].name;
 
   try {
     await prisma.$transaction(async (tx) => {

@@ -29,19 +29,16 @@ export async function POST(req: NextRequest) {
     .map((l) => ({ gr: l.grNumber, qty: l.quantity, rate: l.saleRate }))
     .sort((a, b) => a.gr.localeCompare(b.gr)); // consistent lock order
 
-  let outboundPartyCanonical: string | null = null;
-  if (outboundPartyInput) {
-    const found = await prisma.$queryRaw<{ name: string }[]>`
-      SELECT name FROM parties WHERE party_type = 'outbound' AND lower(name) = lower(${outboundPartyInput})
-    `;
-    if (found.length === 0) {
-      return NextResponse.json(
-        { error: `Outbound party "${outboundPartyInput}" is not in the party list. Add it on the Parties page first.` },
-        { status: 400 }
-      );
-    }
-    outboundPartyCanonical = found[0].name;
+  const found = await prisma.$queryRaw<{ name: string }[]>`
+    SELECT name FROM parties WHERE party_type = 'outbound' AND lower(name) = lower(${outboundPartyInput})
+  `;
+  if (found.length === 0) {
+    return NextResponse.json(
+      { error: `Outbound party "${outboundPartyInput}" is not in the party list. Add it on the Parties page first.` },
+      { status: 400 }
+    );
   }
+  const outboundPartyCanonical = found[0].name;
 
   try {
     const soldDateVal = new Date(soldDateInput);

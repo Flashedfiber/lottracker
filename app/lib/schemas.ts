@@ -94,7 +94,9 @@ export const parcelPatchSchema = z.object({
 
 export const outboundSchema = z
   .object({
-    outboundParty: trimmedString,
+    outboundParty: trimmedString.refine((s) => s.length > 0, {
+      message: "Outbound Party (Buyer) is required.",
+    }),
     buyerRef: trimmedString.refine((s) => s.length > 0, {
       message: "Invoice / Ref is required.",
     }),
@@ -119,7 +121,9 @@ export const salePatchSchema = z.object({
   saleCode: trimmedString
     .transform((s) => s.toUpperCase())
     .refine((s) => s.length > 0, { message: "Sale Code is required." }),
-  outboundParty: trimmedString,
+  outboundParty: trimmedString.refine((s) => s.length > 0, {
+    message: "Outbound Party (Buyer) is required.",
+  }),
   buyerRef: trimmedString.refine((s) => s.length > 0, {
     message: "Invoice / Ref is required.",
   }),

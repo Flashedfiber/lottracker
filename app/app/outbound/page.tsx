@@ -165,6 +165,7 @@ export default function OutboundPage() {
   }
 
   const ready =
+    outboundParty.trim() !== "" &&
     buyerRef.trim() !== "" &&
     soldDate.trim() !== "" &&
     lines.every((l) => l.gr && l.qty);
@@ -196,6 +197,10 @@ export default function OutboundPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!outboundParty.trim()) {
+      toast.error("Outbound Party (Buyer) is required.");
+      return;
+    }
     if (!buyerRef.trim()) {
       toast.error("Invoice / Ref is required.");
       return;
@@ -264,14 +269,14 @@ export default function OutboundPage() {
             <div className="grid sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
                 <label className="block text-xs font-medium text-muted mb-1.5">
-                  Outbound Party <span className="text-subtle font-normal">(buyer, optional)</span>
+                  Outbound Party <span className="text-danger">*</span>
                 </label>
                 <SearchableSelect
+                  required
                   options={outboundPartyOptions}
                   value={outboundParty}
                   onChange={setOutboundParty}
                   placeholder="Type or select outbound buyer..."
-                  emptyLabel="No outbound buyer"
                   noMatchesText="No matching outbound buyer."
                 />
                 <p className="mt-1 text-[11px] text-subtle">
