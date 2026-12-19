@@ -43,6 +43,18 @@ export default function EditParcelModal({
       openUnlockModal();
       return;
     }
+    if (!grNumber.trim()) {
+      setError("GR Number is required.");
+      return;
+    }
+    if (!partyName.trim()) {
+      setError("Inbound Party Name is required.");
+      return;
+    }
+    if (!billNumber.trim()) {
+      setError("Bill Number is required.");
+      return;
+    }
     setSaving(true);
     setError(null);
 
@@ -99,7 +111,9 @@ export default function EditParcelModal({
     >
       <form onSubmit={handleSubmit} className="space-y-3 text-sm">
           <div>
-            <label className="block text-xs font-medium mb-1">GR Number</label>
+            <label className="block text-xs font-medium mb-1">
+              GR Number <span className="text-danger">*</span>
+            </label>
             <input
               type="text"
               required
@@ -110,7 +124,9 @@ export default function EditParcelModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1">Item</label>
+            <label className="block text-xs font-medium mb-1">
+              Item <span className="text-danger">*</span>
+            </label>
             <SearchableSelect
               required
               options={itemList.map((item) => ({
@@ -125,20 +141,25 @@ export default function EditParcelModal({
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1">Party Name (optional)</label>
+            <label className="block text-xs font-medium mb-1">
+              Inbound Party <span className="text-danger">*</span>
+            </label>
             <SearchableSelect
+              required
               options={partyList.map((party) => ({ value: party, label: party }))}
               value={partyName}
               onChange={setPartyName}
               placeholder="Type or select inbound supplier..."
-              emptyLabel="No party"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-medium mb-1">Bill Number (optional)</label>
+            <label className="block text-xs font-medium mb-1">
+              Bill Number <span className="text-danger">*</span>
+            </label>
             <input
               type="text"
+              required
               value={billNumber}
               onChange={(e) => setBillNumber(e.target.value)}
               className="w-full border rounded-lg px-3 py-1.5"

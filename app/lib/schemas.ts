@@ -50,10 +50,10 @@ const trimmedString = z.preprocess(
 
 export const inboundSchema = z.object({
   grNumber: trimmedString.refine((s) => s.length > 0, {
-    message: "GR Number, Item, Quantity, and Unit (Meters/Pieces) are required.",
+    message: "GR Number is required.",
   }),
   itemDescription: trimmedString.refine((s) => s.length > 0, {
-    message: "GR Number, Item, Quantity, and Unit (Meters/Pieces) are required.",
+    message: "Item / Quality is required.",
   }),
   quantityIn: requiredPositiveQty("quantity"),
   primaryUnit: z.enum(["meters", "pieces"], {
@@ -62,16 +62,20 @@ export const inboundSchema = z.object({
   receivedDate: optionalDateStr("received date"),
   unitQuantity: optionalNonNegDecimal("Taka/Bales quantity"),
   purchaseRate: optionalNonNegDecimal("purchase rate"),
-  partyName: trimmedString,
-  billNumber: trimmedString,
+  partyName: trimmedString.refine((s) => s.length > 0, {
+    message: "Inbound Party Name is required.",
+  }),
+  billNumber: trimmedString.refine((s) => s.length > 0, {
+    message: "Bill Number is required.",
+  }),
 });
 
 export const parcelPatchSchema = z.object({
   grNumber: trimmedString.refine((s) => s.length > 0, {
-    message: "GR Number, Item, Quantity, and Unit (Meters/Pieces) are required.",
+    message: "GR Number is required.",
   }),
   itemDescription: trimmedString.refine((s) => s.length > 0, {
-    message: "GR Number, Item, Quantity, and Unit (Meters/Pieces) are required.",
+    message: "Item / Quality is required.",
   }),
   quantityIn: requiredPositiveQty("quantity"),
   primaryUnit: z.enum(["meters", "pieces"], {
@@ -80,8 +84,12 @@ export const parcelPatchSchema = z.object({
   receivedDate: requiredDateStr("received date"),
   unitQuantity: optionalNonNegDecimal("Taka/Bales quantity"),
   purchaseRate: optionalNonNegDecimal("purchase rate"),
-  partyName: trimmedString,
-  billNumber: trimmedString,
+  partyName: trimmedString.refine((s) => s.length > 0, {
+    message: "Inbound Party Name is required.",
+  }),
+  billNumber: trimmedString.refine((s) => s.length > 0, {
+    message: "Bill Number is required.",
+  }),
 });
 
 export const outboundSchema = z

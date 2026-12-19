@@ -127,6 +127,18 @@ export default function InboundPage() {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!grNumber.trim()) {
+      toast.error("GR Number is required.");
+      return;
+    }
+    if (!partyName.trim()) {
+      toast.error("Inbound Party Name is required.");
+      return;
+    }
+    if (!billNumber.trim()) {
+      toast.error("Bill Number is required.");
+      return;
+    }
     setLoading(true);
 
     const res = await fetch("/api/inbound", {
@@ -260,14 +272,14 @@ export default function InboundPage() {
             <div className="grid sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-muted mb-1.5">
-                  Inbound Party <span className="text-subtle font-normal">(supplier, optional)</span>
+                  Inbound Party <span className="text-danger">*</span>
                 </label>
                 <SearchableSelect
+                  required
                   options={partyOptions}
                   value={partyName}
                   onChange={setPartyName}
                   placeholder="Type or select inbound supplier..."
-                  emptyLabel="No supplier party"
                   noMatchesText="No matching inbound supplier."
                 />
                 <p className="mt-1 text-[11px] text-subtle">
@@ -280,10 +292,11 @@ export default function InboundPage() {
 
               <div>
                 <label className="block text-xs font-medium text-muted mb-1.5">
-                  Bill Number <span className="text-subtle font-normal">(optional)</span>
+                  Bill Number <span className="text-danger">*</span>
                 </label>
                 <input
                   type="text"
+                  required
                   value={billNumber}
                   onChange={(e) => setBillNumber(e.target.value)}
                   className="w-full border rounded-lg px-3 py-2 text-sm font-mono"
@@ -466,7 +479,7 @@ export default function InboundPage() {
             </div>
             <div className="flex justify-between gap-2 py-1.5 border-b border-line">
               <dt className="text-muted">Supplier</dt>
-              <dd className="text-right">{partyName || "None"}</dd>
+              <dd className="text-right">{partyName || "—"}</dd>
             </div>
             <div className="flex justify-between gap-2 py-1.5 border-b border-line">
               <dt className="text-muted">Bill No</dt>

@@ -21,7 +21,7 @@ export async function POST(req: NextRequest) {
     billNumber,
     purchaseRate: rateStr,
   } = parsed.data;
-  const cleanBill = billNumber || null;
+  const cleanBill = billNumber;
 
   const preset = await prisma.$queryRaw<{ name: string }[]>`
     SELECT name FROM items WHERE lower(name) = lower(${itemInput})
@@ -33,19 +33,16 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  let partyCanonical: string | null = null;
-  if (cleanPartyName) {
-    const party = await prisma.$queryRaw<{ name: string }[]>`
-      SELECT name FROM parties WHERE party_type = 'inbound' AND lower(name) = lower(${cleanPartyName})
-    `;
-    if (party.length === 0) {
-      return NextResponse.json(
-        { error: `Inbound party "${cleanPartyName}" is not in the party list. Add it on the Parties page first.` },
-        { status: 400 }
-      );
-    }
-    partyCanonical = party[0].name;
+  const party = await prisma.$queryRaw<{ name: string }[]>`
+    SELECT name FROM parties WHERE party_type = 'inbound' AND lower(name) = lower(${cleanPartyName})
+  `;
+  if (party.length === 0) {
+    return NextResponse.json(
+      { error: `Inbound party "${cleanPartyName}" is not in the party list. Add it on the Parties page first.` },
+      { status: 400 }
+    );
   }
+  const partyCanonical = party[0].name;
 
   try {
     const recDate = receivedDate ? new Date(receivedDate) : new Date();
