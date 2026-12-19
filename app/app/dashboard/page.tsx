@@ -1,11 +1,11 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import {
   DEFAULT_REMNANT_THRESHOLD,
-  SaleRow,
   StockRow,
   computeInventoryValuation,
   daysSince,
@@ -21,156 +21,16 @@ import {
   toHundredths,
 } from "@/lib/stock";
 import { useShowRates } from "@/lib/rates-pref";
+import { useInvalidateInventory, useSalesQuery, useStockQuery } from "@/lib/queries";
 import StockBreakdownChart from "../components/StockBreakdownChart";
+import SortableStockTable from "../components/SortableStockTable";
+import { DashboardSkeleton } from "../components/Skeleton";
 import EditParcelModal from "../components/EditParcelModal";
 import EditSaleModal from "../components/EditSaleModal";
 import GrDetailDrawer from "../components/GrDetailDrawer";
 import DispatchSlipModal from "../components/DispatchSlipModal";
 import EditPasswordGate from "../components/EditPasswordGate";
 import MarkPaidModal from "../components/MarkPaidModal";
-
-function StockTable({
-  rows,
-  hideItem = false,
-  hideParty = false,
-  showRates = false,
-  onSelect,
-  onEdit,
-  onMarkPaid,
-  nowMs,
-}: {
-  rows: StockRow[];
-  hideItem?: boolean;
-  hideParty?: boolean;
-  showRates?: boolean;
-  onSelect: (row: StockRow) => void;
-  onEdit: (row: StockRow) => void;
-  onMarkPaid: (row: StockRow) => void;
-  nowMs: number;
-}) {
-  return (
-    <div className="overflow-x-auto">
-      <table className="w-full text-xs border-collapse">
-        <thead>
-          <tr className="border-b bg-soft/45 text-left text-[11px] uppercase tracking-wider text-subtle">
-            <th className="py-2.5 pl-4 pr-3 font-medium">GR Number</th>
-            {!hideItem && <th className="py-2.5 pr-3 font-medium">Item</th>}
-            {!hideParty && <th className="py-2.5 pr-3 font-medium">Supplier</th>}
-            <th className="py-2.5 pr-3 font-medium">Bill</th>
-            <th className="py-2.5 pr-3 font-medium">Received</th>
-            <th className="py-2.5 pr-3 text-right font-medium">In</th>
-            <th className="py-2.5 pr-3 text-right font-medium">Sold</th>
-            <th className="py-2.5 pr-3 text-right font-medium">Remaining</th>
-            {showRates && <th className="py-2.5 pr-3 text-right font-medium">Rate / Value</th>}
-            <th className="py-2.5 pr-3 font-medium">Taka/Bales</th>
-            <th className="py-2.5 pr-4 text-right font-medium">Action</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-line">
-          {rows.map((row) => {
-            const age = row.is_active && nowMs > 0 ? daysSince(row.received_date, nowMs) : 0;
-            const remnant = isRemnantRow(row, DEFAULT_REMNANT_THRESHOLD);
-            return (
-              <tr
-                key={row.id || row.gr_number}
-                className={`hover:bg-surface-hover transition-colors ${!row.is_active ? "text-subtle" : ""}`}
-              >
-                <td className="py-2.5 pl-4 pr-3 whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => onSelect(row)}
-                    className="font-mono font-semibold text-accent hover:underline text-left"
-                    title="Inspect GR ledger & history"
-                  >
-                    {row.gr_number}
-                  </button>
-                  {remnant && (
-                    <span className="ml-1.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-medium bg-warn-soft text-warn">
-                      Remnant
-                    </span>
-                  )}
-                  {row.paid_at && (
-                    <span
-                      title={`Paid on ${new Date(row.paid_at).toLocaleDateString()}${row.payment_note ? ` · ${row.payment_note}` : ""}`}
-                      className="ml-1.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold bg-ok-soft text-ok"
-                    >
-                      Paid
-                    </span>
-                  )}
-                </td>
-                {!hideItem && <td className="py-2.5 pr-3 font-medium">{row.item_description}</td>}
-                {!hideParty && <td className="py-2.5 pr-3 text-muted">{row.party_name || "—"}</td>}
-                <td className="py-2.5 pr-3 font-mono text-muted">{row.bill_number || "—"}</td>
-                <td className="py-2.5 pr-3 whitespace-nowrap text-muted">
-                  {new Date(row.received_date).toLocaleDateString()}
-                  {row.is_active && age > 90 && (
-                    <span className="ml-1.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold bg-danger-soft text-danger">
-                      {age}d
-                    </span>
-                  )}
-                  {row.is_active && age > 60 && age <= 90 && (
-                    <span className="ml-1.5 inline-block rounded-full px-1.5 py-0.5 text-[10px] font-semibold bg-warn-soft text-warn">
-                      {age}d
-                    </span>
-                  )}
-                </td>
-                <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums text-muted">
-                  {row.quantity_in} <span className="text-subtle">{row.primary_unit}</span>
-                </td>
-                <td className="py-2.5 pr-3 text-right tabular-nums text-muted">{row.quantity_sold}</td>
-                <td className="py-2.5 pr-3 text-right font-semibold whitespace-nowrap tabular-nums">
-                  {row.quantity_remaining}{" "}
-                  <span className="text-subtle font-normal">{row.primary_unit}</span>
-                </td>
-                {showRates && (
-                  <td className="py-2.5 pr-3 text-right whitespace-nowrap tabular-nums">
-                    {row.purchase_rate !== null && row.purchase_rate !== undefined ? (
-                      <div>
-                        <span className="text-muted">₹{row.purchase_rate}</span>
-                        {row.is_active && (
-                          <span className="block text-[10px] font-semibold text-ok">
-                            {formatInr(
-                              (toHundredths(row.quantity_remaining) / 100) * Number(row.purchase_rate)
-                            )}
-                          </span>
-                        )}
-                      </div>
-                    ) : (
-                      <span className="text-subtle">—</span>
-                    )}
-                  </td>
-                )}
-                <td className="py-2.5 pr-3 whitespace-nowrap text-muted">
-                  {row.unit_quantity ? `${row.unit_quantity} T/B` : "—"}
-                </td>
-                <td className="py-2.5 pr-4 text-right whitespace-nowrap">
-                  <span className="inline-flex items-center gap-1.5">
-                    {!row.paid_at && (
-                      <button
-                        type="button"
-                        onClick={() => onMarkPaid(row)}
-                        className="rounded-md border border-ok/30 bg-ok-soft px-2 py-1 text-[11px] font-medium text-ok hover:opacity-85 transition-opacity"
-                      >
-                        {row.is_active ? "Pay" : "Mark Paid"}
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => onEdit(row)}
-                      className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
-                    >
-                      Edit
-                    </button>
-                  </span>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
-  );
-}
 
 const SALES_PAGE_SIZE = 25;
 
@@ -179,9 +39,23 @@ function DashboardContent() {
   const urlQ = searchParams.get("q") ?? "";
   const urlGr = searchParams.get("gr") ?? "";
 
-  const [stock, setStock] = useState<StockRow[]>([]);
-  const [sales, setSales] = useState<SaleRow[]>([]);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const stockQuery = useStockQuery(5000);
+  const salesQuery = useSalesQuery(5000);
+  const invalidateInventory = useInvalidateInventory();
+  const stock = useMemo(() => stockQuery.data ?? [], [stockQuery.data]);
+  const sales = useMemo(() => salesQuery.data ?? [], [salesQuery.data]);
+  const dataUpdatedAt = stockQuery.dataUpdatedAt;
+  const lastUpdated = useMemo(
+    () => (dataUpdatedAt ? new Date(dataUpdatedAt) : null),
+    [dataUpdatedAt]
+  );
+  const nowMs = dataUpdatedAt || 0;
+  const tzOffsetMinutes = useMemo(
+    () => (lastUpdated ? lastUpdated.getTimezoneOffset() : 0),
+    [lastUpdated]
+  );
+  const isInitialLoading = stockQuery.isLoading && stock.length === 0;
+
   const [search, setSearch] = useState(urlQ);
   const [salesFrom, setSalesFrom] = useState("");
   const [salesTo, setSalesTo] = useState("");
@@ -196,7 +70,6 @@ function DashboardContent() {
   const [voidTarget, setVoidTarget] = useState<{ id: string; code: string } | null>(null);
   const [markingPaidParcel, setMarkingPaidParcel] = useState<StockRow | null>(null);
   const [unmarkTarget, setUnmarkTarget] = useState<StockRow | null>(null);
-  const [actionMessage, setActionMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [editingParcel, setEditingParcel] = useState<StockRow | null>(null);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
@@ -224,53 +97,8 @@ function DashboardContent() {
     }
   }, [urlGr, handledGrParam, stock]);
 
-  const loadStock = useCallback(async () => {
-    const res = await fetch("/api/stock");
-    if (!res.ok) return;
-    const data = await res.json();
-    setStock(data);
-    setLastUpdated(new Date());
-  }, []);
-
-  const loadSales = useCallback(async () => {
-    const res = await fetch("/api/sales");
-    if (!res.ok) return;
-    const data = await res.json();
-    setSales(data);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    const refresh = () => {
-      fetch("/api/stock")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (active && data) {
-            setStock(data);
-            setLastUpdated(new Date());
-          }
-        })
-        .catch(() => {});
-
-      fetch("/api/sales")
-        .then((res) => (res.ok ? res.json() : null))
-        .then((data) => {
-          if (active && data) setSales(data);
-        })
-        .catch(() => {});
-    };
-
-    refresh();
-    const interval = setInterval(refresh, 5000);
-    return () => {
-      active = false;
-      clearInterval(interval);
-    };
-  }, []);
-
   async function executeVoid(id: string, editPassword: string) {
     setVoidingId(id);
-    setActionMessage(null);
 
     const res = await fetch(`/api/sales/${id}/void`, {
       method: "POST",
@@ -279,18 +107,16 @@ function DashboardContent() {
     const data = await res.json().catch(() => ({}));
 
     if (res.ok) {
-      setActionMessage({ type: "success", text: "Sale voided, stock restored." });
-      loadStock();
-      loadSales();
+      toast.success("Sale voided, stock restored.");
+      invalidateInventory();
     } else {
-      setActionMessage({ type: "error", text: data.error || "Failed to void sale." });
+      toast.error(data.error || "Failed to void sale.");
     }
     setVoidingId(null);
     setVoidTarget(null);
   }
 
   async function executeUnmarkPaid(parcel: StockRow, editPassword: string) {
-    setActionMessage(null);
     const res = await fetch(`/api/parcels/${parcel.id}/pay`, {
       method: "POST",
       headers: {
@@ -301,17 +127,14 @@ function DashboardContent() {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      setActionMessage({ type: "success", text: `GR ${parcel.gr_number} unmarked as paid.` });
-      loadStock();
-      loadSales();
+      toast.success(`GR ${parcel.gr_number} unmarked as paid.`);
+      invalidateInventory();
     } else {
-      setActionMessage({ type: "error", text: data.error || "Failed to unmark paid." });
+      toast.error(data.error || "Failed to unmark paid.");
     }
     setUnmarkTarget(null);
   }
 
-  const nowMs = lastUpdated ? lastUpdated.getTime() : 0;
-  const tzOffsetMinutes = lastUpdated ? lastUpdated.getTimezoneOffset() : 0;
   const q = search.trim().toLowerCase();
 
   const filteredStock = useMemo(
@@ -511,26 +334,10 @@ function DashboardContent() {
           </div>
         </div>
 
-        {/* Status banner */}
-        {actionMessage && (
-          <div
-            className={`rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between gap-2 ${
-              actionMessage.type === "success"
-                ? "bg-ok-soft border-ok/30 text-ok"
-                : "bg-danger-soft border-danger/30 text-danger"
-            }`}
-          >
-            <span>{actionMessage.text}</span>
-            <button
-              type="button"
-              onClick={() => setActionMessage(null)}
-              className="text-xs opacity-75 hover:opacity-100"
-            >
-              ✕
-            </button>
-          </div>
-        )}
+        {isInitialLoading && <DashboardSkeleton />}
 
+        {!isInitialLoading && (
+          <>
         {/* KPI Strip */}
         <div className={`grid grid-cols-2 ${showRates ? "lg:grid-cols-5" : "lg:grid-cols-4"} gap-3.5`}>
           <div className="rounded-xl border bg-surface p-4">
@@ -784,20 +591,14 @@ function DashboardContent() {
                     <span className="text-subtle">· {sellPct}% sold</span>
                   </div>
                 </div>
-                <StockTable
+                <SortableStockTable
                   rows={rows}
                   hideItem={groupBy === "item"}
                   hideParty={groupBy === "party"}
                   showRates={showRates}
                   onSelect={(row) => setSelectedParcelId(row.id)}
-                  onEdit={(row) => {
-                    setActionMessage(null);
-                    setEditingParcel(row);
-                  }}
-                  onMarkPaid={(row) => {
-                    setActionMessage(null);
-                    setMarkingPaidParcel(row);
-                  }}
+                  onEdit={(row) => setEditingParcel(row)}
+                  onMarkPaid={(row) => setMarkingPaidParcel(row)}
                   nowMs={nowMs}
                 />
               </div>
@@ -849,18 +650,12 @@ function DashboardContent() {
                   .
                 </p>
               ) : (
-                <StockTable
+                <SortableStockTable
                   rows={unpaidSoldOutStock}
                   showRates={showRates}
                   onSelect={(row) => setSelectedParcelId(row.id)}
-                  onEdit={(row) => {
-                    setActionMessage(null);
-                    setEditingParcel(row);
-                  }}
-                  onMarkPaid={(row) => {
-                    setActionMessage(null);
-                    setMarkingPaidParcel(row);
-                  }}
+                  onEdit={(row) => setEditingParcel(row)}
+                  onMarkPaid={(row) => setMarkingPaidParcel(row)}
                   nowMs={nowMs}
                 />
               )}
@@ -1076,10 +871,7 @@ function DashboardContent() {
                           </button>
                           <button
                             type="button"
-                            onClick={() => {
-                              setActionMessage(null);
-                              setEditingSaleId(sale.sale_id);
-                            }}
+                            onClick={() => setEditingSaleId(sale.sale_id)}
                             className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
                           >
                             Edit
@@ -1121,6 +913,8 @@ function DashboardContent() {
             )}
           </div>
         </section>
+          </>
+        )}
       </div>
 
       {selectedParcel && (
@@ -1131,22 +925,18 @@ function DashboardContent() {
           onClose={() => setSelectedParcelId(null)}
           onEditParcel={(row) => {
             setSelectedParcelId(null);
-            setActionMessage(null);
             setEditingParcel(row);
           }}
           onMarkPaid={(row) => {
             setSelectedParcelId(null);
-            setActionMessage(null);
             setMarkingPaidParcel(row);
           }}
           onUnmarkPaid={(row) => {
             setSelectedParcelId(null);
-            setActionMessage(null);
             setUnmarkTarget(row);
           }}
           onEditSale={(saleId) => {
             setSelectedParcelId(null);
-            setActionMessage(null);
             setEditingSaleId(saleId);
           }}
           onViewSlip={(saleId) => {
@@ -1154,9 +944,8 @@ function DashboardContent() {
             setSlipSaleId(saleId);
           }}
           onClosed={(text) => {
-            setActionMessage({ type: "success", text });
-            loadStock();
-            loadSales();
+            toast.success(text);
+            invalidateInventory();
           }}
         />
       )}
@@ -1167,9 +956,8 @@ function DashboardContent() {
           allStock={stock}
           onClose={() => setMarkingPaidParcel(null)}
           onSaved={(text) => {
-            setActionMessage({ type: "success", text });
-            loadStock();
-            loadSales();
+            toast.success(text);
+            invalidateInventory();
           }}
         />
       )}
@@ -1189,9 +977,8 @@ function DashboardContent() {
           parcel={editingParcel}
           onClose={() => setEditingParcel(null)}
           onSaved={(text) => {
-            setActionMessage({ type: "success", text });
-            loadStock();
-            loadSales();
+            toast.success(text);
+            invalidateInventory();
           }}
         />
       )}
@@ -1201,9 +988,8 @@ function DashboardContent() {
           saleLines={editingSaleLines}
           onClose={() => setEditingSaleId(null)}
           onSaved={(text) => {
-            setActionMessage({ type: "success", text });
-            loadStock();
-            loadSales();
+            toast.success(text);
+            invalidateInventory();
           }}
         />
       )}

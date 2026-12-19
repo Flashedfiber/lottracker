@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { StockRow, dateKeyInOffset } from "@/lib/stock";
+import { AppDialog } from "./ModalShell";
 
 function todayLocal(): string {
   const now = new Date();
@@ -24,14 +25,6 @@ export default function MarkPaidModal({
   const [applyToSameBill, setApplyToSameBill] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const siblingBillParcels = useMemo(() => {
     if (!parcel.bill_number || !parcel.bill_number.trim()) return [];
@@ -87,32 +80,15 @@ export default function MarkPaidModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <AppDialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
+      title="Mark Purchase Bill as Paid"
+      description={`GR ${parcel.gr_number} · ${parcel.item_description}${parcel.party_name ? ` · ${parcel.party_name}` : ""}${parcel.bill_number ? ` · Bill ${parcel.bill_number}` : ""}`}
     >
-      <div className="w-full max-w-md rounded-xl border bg-surface text-ink p-5 shadow-2xl">
-        <div className="flex items-start justify-between gap-3 mb-4">
-          <div>
-            <h2 className="text-base font-semibold">Mark Purchase Bill as Paid</h2>
-            <p className="text-xs text-muted mt-0.5">
-              GR <span className="font-mono font-semibold text-ink">{parcel.gr_number}</span> ·{" "}
-              {parcel.item_description}
-              {parcel.party_name ? ` · ${parcel.party_name}` : ""}
-              {parcel.bill_number ? ` · Bill ${parcel.bill_number}` : ""}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="text-sm text-muted hover:text-ink px-1.5 py-0.5 rounded"
-          >
-            ✕
-          </button>
-        </div>
+      <div>
 
         {/* Behavior notice */}
         <div
@@ -206,6 +182,6 @@ export default function MarkPaidModal({
           </div>
         </form>
       </div>
-    </div>
+    </AppDialog>
   );
 }

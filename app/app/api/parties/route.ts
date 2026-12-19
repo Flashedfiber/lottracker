@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
+import { firstZodError, partyCreateSchema } from "@/lib/schemas";
 
 type PartyRow = { id: string; name: string; party_type: "inbound" | "outbound" };
 
@@ -25,15 +26,13 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
-  const name = String(body.name ?? "").trim().replace(/\s+/g, " ").toUpperCase();
-  const type = String(body.type ?? "inbound").trim().toLowerCase();
-
-  if (!name) return NextResponse.json({ error: "Party name is required." }, { status: 400 });
-  if (name.length > 100) return NextResponse.json({ error: "Party name is too long." }, { status: 400 });
-  if (type !== "inbound" && type !== "outbound") {
-    return NextResponse.json({ error: "Party type must be inbound or outbound." }, { status: 400 });
+  const rawBody = await req.json().catch(() => ({}));
+  const parsed = partyCreateSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json({ error: firstZodError(parsed.error) }, { status: 400 });
   }
+
+  const { name, type } = parsed.data;
 
   const created = await prisma.$transaction(async (tx) => {
     const inserted = await tx.$queryRaw<{ id: string; name: string; party_type: string }[]>`

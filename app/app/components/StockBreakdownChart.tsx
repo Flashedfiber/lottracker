@@ -2,6 +2,18 @@
 
 import { useMemo, useState } from "react";
 import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import {
   CHART_COLORS,
   OTHER_SLICE_COLOR,
   StockRow,
@@ -13,8 +25,10 @@ import {
 type GroupMetric = {
   name: string;
   remainingH: number;
+  remaining: number;
   inH: number;
   soldH: number;
+  sold: number;
   activeCount: number;
   totalCount: number;
   color: string;
@@ -23,43 +37,12 @@ type GroupMetric = {
 type PieSlice = {
   name: string;
   remainingH: number;
+  value: number;
   activeCount: number;
   color: string;
   share: number;
   isOther?: boolean;
-  otherGroupsCount?: number;
 };
-
-function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
-  const rad = ((angleDeg - 90) * Math.PI) / 180;
-  return {
-    x: cx + r * Math.cos(rad),
-    y: cy + r * Math.sin(rad),
-  };
-}
-
-function donutArcPath(
-  cx: number,
-  cy: number,
-  outerR: number,
-  innerR: number,
-  startAngle: number,
-  endAngle: number
-) {
-  const startOuter = polarToCartesian(cx, cy, outerR, startAngle);
-  const endOuter = polarToCartesian(cx, cy, outerR, endAngle);
-  const startInner = polarToCartesian(cx, cy, innerR, endAngle);
-  const endInner = polarToCartesian(cx, cy, innerR, startAngle);
-  const largeArc = endAngle - startAngle > 180 ? 1 : 0;
-
-  return [
-    `M ${startOuter.x.toFixed(2)} ${startOuter.y.toFixed(2)}`,
-    `A ${outerR} ${outerR} 0 ${largeArc} 1 ${endOuter.x.toFixed(2)} ${endOuter.y.toFixed(2)}`,
-    `L ${startInner.x.toFixed(2)} ${startInner.y.toFixed(2)}`,
-    `A ${innerR} ${innerR} 0 ${largeArc} 0 ${endInner.x.toFixed(2)} ${endInner.y.toFixed(2)}`,
-    "Z",
-  ].join(" ");
-}
 
 export default function StockBreakdownChart({
   activeRows,
@@ -123,7 +106,7 @@ export default function StockBreakdownChart({
       for (const r of unitAll) {
         const k = keyOf(r);
         const cur = map.get(k);
-        if (!cur) continue; // Only include groups with present stock in this breakdown
+        if (!cur) continue;
         cur.inH += toHundredths(r.quantity_in);
         cur.soldH += toHundredths(r.quantity_sold);
         cur.totalCount += 1;
@@ -135,6 +118,8 @@ export default function StockBreakdownChart({
       .map(([name, m], idx) => ({
         name,
         ...m,
+        remaining: m.remainingH / 100,
+        sold: m.soldH / 100,
         color: CHART_COLORS[idx % CHART_COLORS.length],
       }));
 
@@ -150,6 +135,7 @@ export default function StockBreakdownChart({
       return groups.map((g) => ({
         name: g.name,
         remainingH: g.remainingH,
+        value: g.remaining,
         activeCount: g.activeCount,
         color: g.color,
         share: g.remainingH / totalRemainingH,
@@ -165,6 +151,7 @@ export default function StockBreakdownChart({
       ...head.map((g) => ({
         name: g.name,
         remainingH: g.remainingH,
+        value: g.remaining,
         activeCount: g.activeCount,
         color: g.color,
         share: g.remainingH / totalRemainingH,
@@ -172,29 +159,16 @@ export default function StockBreakdownChart({
       {
         name: `Other (${tail.length})`,
         remainingH: otherRemainingH,
+        value: otherRemainingH / 100,
         activeCount: otherActiveCount,
         color: OTHER_SLICE_COLOR,
         share: otherRemainingH / totalRemainingH,
         isOther: true,
-        otherGroupsCount: tail.length,
       },
     ];
   }, [groups, maxSlices, totalRemainingH]);
 
   const hoveredSlice = hoveredKey ? slices.find((s) => s.name === hoveredKey) ?? null : null;
-
-  const arcSegments = useMemo(() => {
-    const out: (PieSlice & { start: number; end: number })[] = [];
-    let cursor = 0;
-    for (const s of slices) {
-      const sweep = s.share * 360;
-      const start = cursor;
-      const end = cursor + sweep;
-      cursor = end;
-      out.push({ ...s, start, end });
-    }
-    return out;
-  }, [slices]);
 
   if (activeRows.length === 0 || totalRemainingH === 0) {
     return (
@@ -204,16 +178,7 @@ export default function StockBreakdownChart({
     );
   }
 
-  const maxBarVal =
-    barMetric === "sellthrough"
-      ? Math.max(...groups.map((g) => g.inH), 1)
-      : Math.max(...groups.map((g) => g.remainingH), 1);
-
-  const svgSize = compact ? 204 : 234;
-  const cx = svgSize / 2;
-  const cy = svgSize / 2;
-  const outerR = compact ? 86 : 98;
-  const innerR = compact ? 54 : 62;
+  const barChartHeight = Math.max(220, Math.min(groups.length * 34 + 32, 560));
 
   return (
     <section className="rounded-xl border bg-surface p-5">
@@ -225,13 +190,20 @@ export default function StockBreakdownChart({
           <p className="text-xs text-muted">
             {formatHundredths(totalRemainingH)} {effectiveUnit} across {totalActiveGrs} active GR
             {totalActiveGrs === 1 ? "" : "s"} ({groups.length}{" "}
-            {groupBy === "item" ? (groups.length === 1 ? "item" : "items") : groups.length === 1 ? "party" : "parties"})
+            {groupBy === "item"
+              ? groups.length === 1
+                ? "item"
+                : "items"
+              : groups.length === 1
+                ? "supplier"
+                : "suppliers"}
+            )
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs">
           {units.length > 1 && (
-            <div className="inline-flex rounded-lg border overflow-hidden">
+            <div className="inline-flex rounded-lg border overflow-hidden bg-input">
               {units.map((u) => (
                 <button
                   key={u}
@@ -250,7 +222,7 @@ export default function StockBreakdownChart({
             </div>
           )}
 
-          <div className="inline-flex rounded-lg border overflow-hidden">
+          <div className="inline-flex rounded-lg border overflow-hidden bg-input">
             <button
               type="button"
               onClick={() => setChartMode("donut")}
@@ -272,7 +244,7 @@ export default function StockBreakdownChart({
           </div>
 
           {chartMode === "bar" && (
-            <div className="inline-flex rounded-lg border overflow-hidden">
+            <div className="inline-flex rounded-lg border overflow-hidden bg-input">
               <button
                 type="button"
                 onClick={() => setBarMetric("remaining")}
@@ -297,65 +269,63 @@ export default function StockBreakdownChart({
       </div>
 
       {chartMode === "donut" ? (
-        <div className="flex flex-col sm:flex-row items-center gap-5">
-          <div className="relative shrink-0" style={{ width: svgSize, height: svgSize }}>
-            <svg
-              width={svgSize}
-              height={svgSize}
-              viewBox={`0 0 ${svgSize} ${svgSize}`}
-              role="img"
-              aria-label={`Present stock distribution by ${groupBy}`}
-            >
-              {arcSegments.length === 1 ? (
-                <circle
-                  cx={cx}
-                  cy={cy}
-                  r={(outerR + innerR) / 2}
-                  fill="none"
-                  stroke={arcSegments[0].color}
-                  strokeWidth={outerR - innerR}
-                  className={onSelectGroup && !arcSegments[0].isOther ? "cursor-pointer" : undefined}
-                  onMouseEnter={() => setHoveredKey(arcSegments[0].name)}
+        <div className="flex flex-col sm:flex-row items-center gap-6">
+          <div
+            className="relative shrink-0"
+            style={{ width: compact ? 220 : 250, height: compact ? 220 : 250 }}
+          >
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={slices}
+                  dataKey="value"
+                  nameKey="name"
+                  cx="50%"
+                  cy="50%"
+                  innerRadius={compact ? 58 : 68}
+                  outerRadius={compact ? 92 : 106}
+                  paddingAngle={slices.length > 1 ? 1.5 : 0}
+                  stroke="none"
+                  isAnimationActive={false}
+                  onMouseEnter={(_, idx) => setHoveredKey(slices[idx]?.name ?? null)}
                   onMouseLeave={() => setHoveredKey(null)}
-                  onClick={() => {
-                    if (onSelectGroup && !arcSegments[0].isOther) onSelectGroup(arcSegments[0].name);
+                  onClick={(_, idx) => {
+                    const s = slices[idx];
+                    if (!s) return;
+                    if (s.isOther) setChartMode("bar");
+                    else if (onSelectGroup) onSelectGroup(s.name);
                   }}
-                />
-              ) : (
-                arcSegments.map((seg) => {
-                  const isHovered = hoveredKey === seg.name;
-                  const dimmed = hoveredKey !== null && !isHovered;
-                  const rOut = isHovered ? outerR + 4 : outerR;
-                  const gap = seg.end - seg.start > 2.5 ? 0.8 : 0;
-                  const pathD = donutArcPath(cx, cy, rOut, innerR, seg.start + gap / 2, seg.end - gap / 2);
-                  return (
-                    <path
-                      key={seg.name}
-                      d={pathD}
-                      fill={seg.color}
-                      opacity={dimmed ? 0.35 : 1}
-                      className={`transition-all duration-150 ${
-                        onSelectGroup && !seg.isOther ? "cursor-pointer" : "cursor-default"
-                      }`}
-                      onMouseEnter={() => setHoveredKey(seg.name)}
-                      onMouseLeave={() => setHoveredKey(null)}
-                      onClick={() => {
-                        if (onSelectGroup && !seg.isOther) onSelectGroup(seg.name);
-                        else if (seg.isOther) setChartMode("bar");
-                      }}
+                >
+                  {slices.map((s) => (
+                    <Cell
+                      key={s.name}
+                      fill={s.color}
+                      fillOpacity={hoveredKey && hoveredKey !== s.name ? 0.35 : 1}
+                      className="cursor-pointer"
                     />
-                  );
-                })
-              )}
-            </svg>
+                  ))}
+                </Pie>
+                <Tooltip
+                  formatter={(value) => [`${Number(value ?? 0).toLocaleString()} ${effectiveUnit}`, "Remaining"]}
+                  contentStyle={{
+                    backgroundColor: "var(--t-menu)",
+                    border: "1px solid var(--t-border)",
+                    borderRadius: "10px",
+                    fontSize: "12px",
+                    color: "var(--t-ink)",
+                  }}
+                  itemStyle={{ color: "var(--t-ink)" }}
+                />
+              </PieChart>
+            </ResponsiveContainer>
 
-            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-6">
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-8">
               {hoveredSlice ? (
                 <>
                   <span className="text-[11px] text-muted truncate max-w-full leading-tight">
                     {hoveredSlice.name}
                   </span>
-                  <span className="text-base font-semibold leading-tight mt-0.5">
+                  <span className="text-base font-semibold tabular-nums leading-tight mt-0.5">
                     {formatHundredths(hoveredSlice.remainingH)}
                   </span>
                   <span className="text-[11px] text-subtle leading-tight">
@@ -365,7 +335,7 @@ export default function StockBreakdownChart({
               ) : (
                 <>
                   <span className="text-[11px] text-muted leading-tight">Total</span>
-                  <span className="text-base font-semibold leading-tight mt-0.5">
+                  <span className="text-base font-semibold tabular-nums leading-tight mt-0.5">
                     {formatHundredths(totalRemainingH)}
                   </span>
                   <span className="text-[11px] text-subtle capitalize leading-tight">
@@ -390,19 +360,16 @@ export default function StockBreakdownChart({
                     if (s.isOther) setChartMode("bar");
                     else if (onSelectGroup) onSelectGroup(s.name);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-2 py-1 rounded-lg text-left text-xs transition-colors ${
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs transition-colors ${
                     isHovered ? "bg-soft" : "hover:bg-soft/60"
                   }`}
                 >
                   <span className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-2.5 h-2.5 rounded-sm shrink-0"
-                      style={{ backgroundColor: s.color }}
-                    />
+                    <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: s.color }} />
                     <span className="truncate font-medium">{s.name}</span>
                   </span>
                   <span className="shrink-0 flex items-center gap-2 tabular-nums">
-                    <span className="font-medium">
+                    <span className="font-semibold">
                       {formatHundredths(s.remainingH)}{" "}
                       <span className="text-subtle font-normal">{effectiveUnit}</span>
                     </span>
@@ -412,9 +379,9 @@ export default function StockBreakdownChart({
               );
             })}
             {slices.some((s) => s.isOther) && (
-              <p className="text-[11px] text-muted pt-1 px-2">
+              <p className="text-[11px] text-muted pt-1 px-2.5">
                 Click &ldquo;Other&rdquo; or switch to <strong className="font-medium">Bar</strong> to view all{" "}
-                {groups.length} {groupBy === "item" ? "items" : "parties"}.
+                {groups.length} {groupBy === "item" ? "items" : "suppliers"}.
               </p>
             )}
           </div>
@@ -422,85 +389,92 @@ export default function StockBreakdownChart({
       ) : (
         <div className="space-y-2">
           {barMetric === "sellthrough" && (
-            <div className="flex items-center gap-4 text-[11px] text-muted mb-1">
+            <div className="flex items-center gap-4 text-[11px] text-muted">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-2.5 h-2.5 rounded-sm bg-[#0ea5e9]" />
                 Remaining
               </span>
               <span className="inline-flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-sm bg-[#10b981]/75" />
+                <span className="w-2.5 h-2.5 rounded-sm bg-[#10b981]" />
                 Sold (all-time)
               </span>
             </div>
           )}
 
-          {groups.map((g) => {
-            const sharePct = totalRemainingH > 0 ? (g.remainingH / totalRemainingH) * 100 : 0;
-            const sellThroughPct = g.inH > 0 ? Math.round((g.soldH / g.inH) * 100) : 0;
-            const remWidth =
-              barMetric === "sellthrough"
-                ? (g.remainingH / maxBarVal) * 100
-                : (g.remainingH / maxBarVal) * 100;
-            const soldWidth = barMetric === "sellthrough" ? (g.soldH / maxBarVal) * 100 : 0;
-
-            return (
-              <button
-                key={g.name}
-                type="button"
-                onClick={() => onSelectGroup?.(g.name)}
-                className={`w-full text-left rounded-lg px-2 py-1.5 transition-colors ${
-                  onSelectGroup ? "hover:bg-soft cursor-pointer" : "cursor-default"
-                }`}
+          <div style={{ width: "100%", height: barChartHeight }}>
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={groups}
+                layout="vertical"
+                margin={{ top: 4, right: 20, left: 8, bottom: 4 }}
               >
-                <div className="flex items-baseline justify-between gap-2 text-xs mb-1">
-                  <span className="font-medium truncate">{g.name}</span>
-                  <span className="shrink-0 tabular-nums text-right">
-                    <span className="font-medium">{formatHundredths(g.remainingH)}</span>{" "}
-                    <span className="text-subtle">{effectiveUnit}</span>
-                    {barMetric === "remaining" ? (
-                      <span className="text-muted">
-                        {" "}
-                        · {sharePct < 0.1 ? "<0.1" : sharePct.toFixed(1)}% · {g.activeCount} GR
-                      </span>
-                    ) : (
-                      <span className="text-muted">
-                        {" "}
-                        / {formatHundredths(g.inH)} in ({sellThroughPct}% sold)
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <div className="h-2.5 w-full rounded-full bg-soft overflow-hidden flex">
-                  {barMetric === "remaining" ? (
-                    <div
-                      className="h-full rounded-full transition-all duration-200"
-                      style={{
-                        width: `${Math.max(remWidth, g.remainingH > 0 ? 0.8 : 0)}%`,
-                        backgroundColor: g.color,
+                <CartesianGrid strokeDasharray="3 3" stroke="var(--t-line)" horizontal={false} />
+                <XAxis
+                  type="number"
+                  tick={{ fontSize: 11, fill: "var(--t-muted)" }}
+                  axisLine={{ stroke: "var(--t-line)" }}
+                  tickLine={false}
+                />
+                <YAxis
+                  type="category"
+                  dataKey="name"
+                  width={140}
+                  tick={{ fontSize: 11, fill: "var(--t-ink)" }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  cursor={{ fill: "var(--t-soft)", fillOpacity: 0.5 }}
+                  formatter={(val, name) => [
+                    `${Number(val ?? 0).toLocaleString()} ${effectiveUnit}`,
+                    name === "remaining" ? "Remaining" : "Sold (all-time)",
+                  ]}
+                  contentStyle={{
+                    backgroundColor: "var(--t-menu)",
+                    border: "1px solid var(--t-border)",
+                    borderRadius: "10px",
+                    fontSize: "12px",
+                    color: "var(--t-ink)",
+                  }}
+                />
+                {barMetric === "remaining" ? (
+                  <Bar
+                    dataKey="remaining"
+                    radius={[0, 6, 6, 0]}
+                    isAnimationActive={false}
+                    className={onSelectGroup ? "cursor-pointer" : undefined}
+                    onClick={(entry) => {
+                      if (onSelectGroup && entry?.name) onSelectGroup(String(entry.name));
+                    }}
+                  >
+                    {groups.map((g) => (
+                      <Cell key={g.name} fill={g.color} />
+                    ))}
+                  </Bar>
+                ) : (
+                  <>
+                    <Bar
+                      dataKey="remaining"
+                      stackId="a"
+                      fill="#0ea5e9"
+                      isAnimationActive={false}
+                      className={onSelectGroup ? "cursor-pointer" : undefined}
+                      onClick={(entry) => {
+                        if (onSelectGroup && entry?.name) onSelectGroup(String(entry.name));
                       }}
                     />
-                  ) : (
-                    <>
-                      <div
-                        className="h-full transition-all duration-200"
-                        style={{
-                          width: `${Math.max(remWidth, g.remainingH > 0 ? 0.6 : 0)}%`,
-                          backgroundColor: "#0ea5e9",
-                        }}
-                      />
-                      <div
-                        className="h-full transition-all duration-200"
-                        style={{
-                          width: `${soldWidth}%`,
-                          backgroundColor: "rgba(16, 185, 129, 0.72)",
-                        }}
-                      />
-                    </>
-                  )}
-                </div>
-              </button>
-            );
-          })}
+                    <Bar
+                      dataKey="sold"
+                      stackId="a"
+                      fill="#10b981"
+                      radius={[0, 6, 6, 0]}
+                      isAnimationActive={false}
+                    />
+                  </>
+                )}
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
         </div>
       )}
     </section>

@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
 import { verifyEditRequest } from "@/lib/edit-auth";
-
-const QTY = /^\d+(\.\d{1,2})?$/;
+import { firstZodError, parcelPatchSchema } from "@/lib/schemas";
 
 class ParcelEditError extends Error {
   status: number;
@@ -20,39 +19,23 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
+  const rawBody = await req.json().catch(() => ({}));
+  const parsed = parcelPatchSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json({ error: firstZodError(parsed.error) }, { status: 400 });
+  }
 
-  const gr = String(body.grNumber ?? "").trim();
-  const itemInput = String(body.itemDescription ?? "").trim();
-  const qty = String(body.quantityIn ?? "").trim();
-  const primaryUnit = String(body.primaryUnit ?? "").trim();
-  const receivedDate = body.receivedDate ? String(body.receivedDate).trim() : "";
-  const unitQuantity = body.unitQuantity !== undefined && body.unitQuantity !== null ? String(body.unitQuantity).trim() : "";
-  const purchaseRateStr = body.purchaseRate !== undefined && body.purchaseRate !== null ? String(body.purchaseRate).trim() : "";
-  const cleanPartyName = typeof body.partyName === "string" ? body.partyName.trim() : "";
-  const billNumber = typeof body.billNumber === "string" ? body.billNumber.trim() : "";
-
-  if (!gr || !itemInput || !qty || !primaryUnit) {
-    return NextResponse.json(
-      { error: "GR Number, Item, Quantity, and Unit (Meters/Pieces) are required." },
-      { status: 400 }
-    );
-  }
-  if (!QTY.test(qty) || Number(qty) <= 0) {
-    return NextResponse.json({ error: "Invalid quantity." }, { status: 400 });
-  }
-  if (primaryUnit !== "meters" && primaryUnit !== "pieces") {
-    return NextResponse.json({ error: "Unit must be meters or pieces." }, { status: 400 });
-  }
-  if (unitQuantity && !QTY.test(unitQuantity)) {
-    return NextResponse.json({ error: "Invalid Taka/Bales quantity." }, { status: 400 });
-  }
-  if (purchaseRateStr && !QTY.test(purchaseRateStr)) {
-    return NextResponse.json({ error: "Invalid purchase rate." }, { status: 400 });
-  }
-  if (!receivedDate || Number.isNaN(new Date(receivedDate).getTime())) {
-    return NextResponse.json({ error: "Valid received date is required." }, { status: 400 });
-  }
+  const {
+    grNumber: gr,
+    itemDescription: itemInput,
+    quantityIn: qty,
+    primaryUnit,
+    receivedDate,
+    unitQuantity,
+    purchaseRate: purchaseRateStr,
+    partyName: cleanPartyName,
+    billNumber,
+  } = parsed.data;
 
   const preset = await prisma.$queryRaw<{ name: string }[]>`
     SELECT name FROM items WHERE lower(name) = lower(${itemInput})

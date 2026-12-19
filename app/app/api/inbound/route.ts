@@ -1,50 +1,27 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
-
-const QTY = /^\d+(\.\d{1,2})?$/;
+import { firstZodError, inboundSchema } from "@/lib/schemas";
 
 export async function POST(req: NextRequest) {
+  const rawBody = await req.json().catch(() => ({}));
+  const parsed = inboundSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json({ error: firstZodError(parsed.error) }, { status: 400 });
+  }
+
   const {
-    grNumber,
-    itemDescription,
-    quantityIn,
+    grNumber: gr,
+    itemDescription: itemInput,
+    quantityIn: qty,
     primaryUnit,
     receivedDate,
     unitQuantity,
-    partyName,
+    partyName: cleanPartyName,
     billNumber,
-    purchaseRate,
-  } = await req.json();
-
-  const cleanPartyName = typeof partyName === "string" ? partyName.trim() : "";
-  const cleanBill = billNumber ? String(billNumber).trim() : null;
-  const gr = String(grNumber ?? "").trim();
-  const itemInput = String(itemDescription ?? "").trim();
-  const qty = String(quantityIn ?? "").trim();
-  const rateStr = purchaseRate !== undefined && purchaseRate !== null ? String(purchaseRate).trim() : "";
-
-  if (!gr || !itemInput || !qty || !primaryUnit) {
-    return NextResponse.json(
-      { error: "GR Number, Item, Quantity, and Unit (Meters/Pieces) are required." },
-      { status: 400 }
-    );
-  }
-  if (!QTY.test(qty) || Number(qty) <= 0) {
-    return NextResponse.json({ error: "Invalid quantity." }, { status: 400 });
-  }
-  if (primaryUnit !== "meters" && primaryUnit !== "pieces") {
-    return NextResponse.json({ error: "Unit must be meters or pieces." }, { status: 400 });
-  }
-  if (unitQuantity && !QTY.test(String(unitQuantity))) {
-    return NextResponse.json({ error: "Invalid Taka/Bales quantity." }, { status: 400 });
-  }
-  if (rateStr && !QTY.test(rateStr)) {
-    return NextResponse.json({ error: "Invalid purchase rate." }, { status: 400 });
-  }
-  if (receivedDate && Number.isNaN(new Date(receivedDate).getTime())) {
-    return NextResponse.json({ error: "Invalid received date." }, { status: 400 });
-  }
+    purchaseRate: rateStr,
+  } = parsed.data;
+  const cleanBill = billNumber || null;
 
   const preset = await prisma.$queryRaw<{ name: string }[]>`
     SELECT name FROM items WHERE lower(name) = lower(${itemInput})

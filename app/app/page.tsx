@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import {
-  SaleRow,
-  StockRow,
+  ArrowDownToLine,
+  ArrowUpFromLine,
+  FileText,
+  LayoutDashboard,
+  TrendingUp,
+  Users,
+} from "lucide-react";
+import {
   computeInventoryValuation,
   daysSince,
   formatHundredths,
@@ -12,18 +18,7 @@ import {
   sumByUnit,
 } from "@/lib/stock";
 import { useShowRates } from "@/lib/rates-pref";
-import type { ChangeLogRow } from "@/lib/changelog";
-
-const iconProps = {
-  width: 20,
-  height: 20,
-  viewBox: "0 0 24 24",
-  fill: "none",
-  stroke: "currentColor",
-  strokeWidth: 1.8,
-  strokeLinecap: "round" as const,
-  strokeLinejoin: "round" as const,
-};
+import { useLogsQuery, useSalesQuery, useStockQuery } from "@/lib/queries";
 
 const MODULES = [
   {
@@ -31,109 +26,54 @@ const MODULES = [
     title: "Stock Dashboard",
     desc: "Live GR inventory grouped by item or supplier, sold-out archive, and filterable sales ledger.",
     accent: "#3b82f6",
-    icon: (
-      <svg {...iconProps}>
-        <rect x="3" y="3" width="7" height="9" rx="1.5" />
-        <rect x="14" y="3" width="7" height="5" rx="1.5" />
-        <rect x="14" y="12" width="7" height="9" rx="1.5" />
-        <rect x="3" y="16" width="7" height="5" rx="1.5" />
-      </svg>
-    ),
+    Icon: LayoutDashboard,
   },
   {
     href: "/analytics",
     title: "Inventory Analytics",
-    desc: "Interactive donut & bar charts, inbound vs. outbound flow, stock aging, sell-through, and remnants.",
+    desc: "Interactive Recharts donut & bar charts, inbound vs. outbound flow, aging, sell-through, and remnants.",
     accent: "#10b981",
-    icon: (
-      <svg {...iconProps}>
-        <path d="M3 3v18h18" />
-        <path d="M7 14l4-4 4 3 5-6" />
-      </svg>
-    ),
+    Icon: TrendingUp,
   },
   {
     href: "/inbound",
     title: "Log Inbound Parcel",
-    desc: "Record incoming GR lots with preset items, supplier parties, bill numbers, and Taka/Bales.",
+    desc: "Record incoming GR lots with preset items, supplier parties, duplicate warnings, and smart auto-fill.",
     accent: "#06b6d4",
-    icon: (
-      <svg {...iconProps}>
-        <path d="M12 3v12" />
-        <path d="m7 10 5 5 5-5" />
-        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-      </svg>
-    ),
+    Icon: ArrowDownToLine,
   },
   {
     href: "/outbound",
     title: "Record Outbound Sale",
     desc: "Multi-line dispatch against active GRs with outbound buyer directory and oversell protection.",
     accent: "#f59e0b",
-    icon: (
-      <svg {...iconProps}>
-        <path d="M12 15V3" />
-        <path d="m7 8 5-5 5 5" />
-        <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
-      </svg>
-    ),
+    Icon: ArrowUpFromLine,
   },
   {
     href: "/parties",
     title: "Parties Directory",
     desc: "Manage separate Inbound Suppliers and Outbound Buyers with case-insensitive deduplication.",
     accent: "#8b5cf6",
-    icon: (
-      <svg {...iconProps}>
-        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-        <circle cx="9" cy="7" r="4" />
-        <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
-        <path d="M16 3.13a4 4 0 0 1 0 7.75" />
-      </svg>
-    ),
+    Icon: Users,
   },
   {
     href: "/logs",
     title: "Daily Change Logs",
-    desc: "Full audit trail of every stock change with one-click .txt downloads and 12:00 AM auto-backups.",
+    desc: "Full audit trail with 8:00 PM Telegram EOD summary, .txt downloads, and 12:00 AM auto-backups.",
     accent: "#ec4899",
-    icon: (
-      <svg {...iconProps}>
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-        <path d="M14 2v6h6" />
-        <path d="M8 13h8" />
-        <path d="M8 17h5" />
-      </svg>
-    ),
+    Icon: FileText,
   },
 ];
 
 export default function Home() {
-  const [stock, setStock] = useState<StockRow[]>([]);
-  const [sales, setSales] = useState<SaleRow[]>([]);
-  const [recentLogs, setRecentLogs] = useState<ChangeLogRow[]>([]);
-  const [loadedAt, setLoadedAt] = useState<number>(0);
+  const stockQuery = useStockQuery();
+  const salesQuery = useSalesQuery();
+  const logsQuery = useLogsQuery("recent", "", 0);
+  const stock = useMemo(() => stockQuery.data ?? [], [stockQuery.data]);
+  const sales = useMemo(() => salesQuery.data ?? [], [salesQuery.data]);
+  const recentLogs = useMemo(() => (logsQuery.data ?? []).slice(0, 5), [logsQuery.data]);
+  const loadedAt = stockQuery.dataUpdatedAt || 0;
   const [showRates] = useShowRates();
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([
-      fetch("/api/stock").then((r) => (r.ok ? r.json() : [])),
-      fetch("/api/sales").then((r) => (r.ok ? r.json() : [])),
-      fetch("/api/logs").then((r) => (r.ok ? r.json() : [])),
-    ])
-      .then(([stockData, salesData, logsData]) => {
-        if (!active) return;
-        setStock(Array.isArray(stockData) ? stockData : []);
-        setSales(Array.isArray(salesData) ? salesData : []);
-        setRecentLogs(Array.isArray(logsData) ? logsData.slice(0, 5) : []);
-        setLoadedAt(Date.now());
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const stats = useMemo(() => {
     const activeStock = stock.filter((s) => s.is_active);
@@ -249,26 +189,26 @@ export default function Home() {
           Modules
         </h2>
         <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-3">
-          {MODULES.map((m) => (
+          {MODULES.map(({ href, title, desc, accent, Icon }) => (
             <Link
-              key={m.href}
-              href={m.href}
+              key={href}
+              href={href}
               className="group rounded-xl border bg-surface p-5 hover:bg-surface-hover hover:border-line-strong transition-all flex flex-col gap-3"
             >
               <div className="flex items-center justify-between">
                 <div
                   className="w-10 h-10 rounded-lg flex items-center justify-center"
-                  style={{ backgroundColor: `${m.accent}1f`, color: m.accent }}
+                  style={{ backgroundColor: `${accent}1f`, color: accent }}
                 >
-                  {m.icon}
+                  <Icon className="w-5 h-5" />
                 </div>
                 <span className="text-xs text-subtle group-hover:text-ink transition-colors">
                   Open →
                 </span>
               </div>
               <div>
-                <h3 className="font-semibold text-sm text-ink">{m.title}</h3>
-                <p className="text-xs text-muted mt-1 leading-relaxed">{m.desc}</p>
+                <h3 className="font-semibold text-sm text-ink">{title}</h3>
+                <p className="text-xs text-muted mt-1 leading-relaxed">{desc}</p>
               </div>
             </Link>
           ))}

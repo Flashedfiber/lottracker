@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
+import { firstZodError, itemCreateSchema } from "@/lib/schemas";
 
 type ItemRow = { name: string; default_unit: string | null };
 
@@ -12,15 +13,13 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}));
-  const name = String(body.name ?? "").trim().replace(/\s+/g, " ").toUpperCase();
-  const unit = body.defaultUnit ? String(body.defaultUnit) : null;
-
-  if (!name) return NextResponse.json({ error: "Item name is required." }, { status: 400 });
-  if (name.length > 100) return NextResponse.json({ error: "Item name is too long." }, { status: 400 });
-  if (unit && unit !== "meters" && unit !== "pieces") {
-    return NextResponse.json({ error: "Unit must be meters or pieces." }, { status: 400 });
+  const rawBody = await req.json().catch(() => ({}));
+  const parsed = itemCreateSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json({ error: firstZodError(parsed.error) }, { status: 400 });
   }
+
+  const { name, defaultUnit: unit } = parsed.data;
 
   const created = await prisma.$transaction(async (tx) => {
     const inserted = await tx.$queryRaw<{ id: string; name: string; default_unit: string | null }[]>`

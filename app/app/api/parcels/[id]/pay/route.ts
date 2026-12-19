@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
 import { verifyEditRequest } from "@/lib/edit-auth";
+import { firstZodError, parcelPaySchema } from "@/lib/schemas";
 
 class PayParcelError extends Error {
   status: number;
@@ -13,12 +14,13 @@ class PayParcelError extends Error {
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
+  const rawBody = await req.json().catch(() => ({}));
+  const parsed = parcelPaySchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json({ error: firstZodError(parsed.error) }, { status: 400 });
+  }
 
-  const paid = body.paid !== false;
-  const paidDateRaw = typeof body.paidDate === "string" ? body.paidDate.trim() : "";
-  const paymentNote = typeof body.paymentNote === "string" ? body.paymentNote.trim() : "";
-  const applyToSameBill = Boolean(body.applyToSameBill);
+  const { paid, paidDate: paidDateRaw, paymentNote, applyToSameBill } = parsed.data;
 
   // Reversing / unmarking a paid bill requires the Edit Password.
   if (!paid) {
@@ -26,13 +28,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!auth.ok) {
       return NextResponse.json({ error: auth.error }, { status: auth.status });
     }
-  }
-
-  if (paymentNote.length > 200) {
-    return NextResponse.json({ error: "Payment note is too long (max 200 chars)." }, { status: 400 });
-  }
-  if (paid && paidDateRaw && Number.isNaN(new Date(paidDateRaw).getTime())) {
-    return NextResponse.json({ error: "Invalid payment date." }, { status: 400 });
   }
 
   try {

@@ -1,34 +1,17 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-
-type Item = { name: string; default_unit: string | null };
+import { useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { queryKeys, useItemsQuery } from "@/lib/queries";
 
 export default function ItemsPage() {
-  const [items, setItems] = useState<Item[]>([]);
+  const qc = useQueryClient();
+  const { data: items = [] } = useItemsQuery();
   const [name, setName] = useState("");
   const [defaultUnit, setDefaultUnit] = useState("");
   const [filter, setFilter] = useState("");
-  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
-
-  async function load() {
-    const res = await fetch("/api/items");
-    setItems(res.ok ? await res.json() : []);
-  }
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/items")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: Item[]) => {
-        if (active) setItems(data);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const filteredItems = useMemo(() => {
     const q = filter.trim().toLowerCase();
@@ -41,7 +24,6 @@ export default function ItemsPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    setMessage(null);
     const res = await fetch("/api/items", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -49,12 +31,12 @@ export default function ItemsPage() {
     });
     const data = await res.json();
     if (res.ok) {
-      setMessage({ type: "success", text: `Item "${data.name}" added.` });
+      toast.success(`Item "${data.name}" added.`);
       setName("");
       setDefaultUnit("");
-      load();
+      qc.invalidateQueries({ queryKey: queryKeys.items });
     } else {
-      setMessage({ type: "error", text: data.error });
+      toast.error(data.error || "Failed to add item.");
     }
     setLoading(false);
   }
@@ -107,11 +89,6 @@ export default function ItemsPage() {
           >
             {loading ? "Saving..." : "Add Item"}
           </button>
-          {message && (
-            <p className={`text-xs ${message.type === "success" ? "text-ok" : "text-danger"}`}>
-              {message.text}
-            </p>
-          )}
         </form>
 
         <section className="lg:col-span-2 rounded-xl border bg-surface overflow-hidden">

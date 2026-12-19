@@ -1,8 +1,9 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ChangeLogRow } from "@/lib/changelog";
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
 import { dateKeyInOffset } from "@/lib/stock";
+import { useDailySummaryQuery, useLogsQuery } from "@/lib/queries";
 
 const ACTION_BADGE: Record<string, { label: string; color: string }> = {
   PARCEL_CREATED: { label: "Inbound", color: "#0ea5e9" },
@@ -15,12 +16,6 @@ const ACTION_BADGE: Record<string, { label: string; color: string }> = {
   SALE_VOIDED: { label: "Voided", color: "#f43f5e" },
   ITEM_ADDED: { label: "New Item", color: "#06b6d4" },
   PARTY_ADDED: { label: "New Party", color: "#ec4899" },
-};
-
-type SummaryPreview = {
-  date: string;
-  text: string;
-  telegramConfigured: boolean;
 };
 
 function todayLocalDate(): string {
@@ -37,65 +32,22 @@ export default function LogsPage() {
   const [mode, setMode] = useState<"day" | "recent">("day");
   const [date, setDate] = useState<string>(() => todayLocalDate());
   const [actionFilter, setActionFilter] = useState<string>("ALL");
-  const [logs, setLogs] = useState<ChangeLogRow[]>([]);
-  const [loading, setLoading] = useState(true);
   const [savingBackup, setSavingBackup] = useState(false);
   const [sendingTelegram, setSendingTelegram] = useState(false);
-  const [summaryPreview, setSummaryPreview] = useState<SummaryPreview | null>(null);
   const [copiedSummary, setCopiedSummary] = useState(false);
-  const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const tzOffset = useMemo(() => new Date().getTimezoneOffset(), []);
+  const logsQuery = useLogsQuery(mode, date, tzOffset);
+  const summaryQuery = useDailySummaryQuery(date, tzOffset);
+  const logs = useMemo(() => logsQuery.data ?? [], [logsQuery.data]);
+  const loading = logsQuery.isLoading && logs.length === 0;
+  const summaryPreview = summaryQuery.data ?? null;
 
-  const fetchLogs = useCallback(async () => {
-    setLoading(true);
-    const url =
-      mode === "day"
-        ? `/api/logs?date=${encodeURIComponent(date)}&tz=${tzOffset}`
-        : `/api/logs`;
-    const res = await fetch(url);
-    if (res.ok) {
-      setLogs(await res.json());
-    }
-    setLoading(false);
-  }, [mode, date, tzOffset]);
-
-  useEffect(() => {
-    let active = true;
-    const url =
-      mode === "day"
-        ? `/api/logs?date=${encodeURIComponent(date)}&tz=${tzOffset}`
-        : `/api/logs`;
-    fetch(url)
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: ChangeLogRow[]) => {
-        if (active) {
-          setLogs(data);
-          setLoading(false);
-        }
-      })
-      .catch(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [mode, date, tzOffset]);
-
-  // Load EOD summary preview for the selected date.
-  useEffect(() => {
-    let active = true;
-    fetch(`/api/summary/daily?date=${encodeURIComponent(date)}&tz=${tzOffset}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json: SummaryPreview | null) => {
-        if (active && json) setSummaryPreview(json);
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, [date, tzOffset]);
+  function fetchLogs() {
+    logsQuery.refetch();
+    summaryQuery.refetch();
+  }
 
   const actionCounts = useMemo(() => {
     const map = new Map<string, number>();
@@ -112,7 +64,6 @@ export default function LogsPage() {
 
   async function handleSaveToBackup() {
     setSavingBackup(true);
-    setBanner(null);
     const res = await fetch("/api/logs/export", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -120,19 +71,17 @@ export default function LogsPage() {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      setBanner({
-        type: "success",
-        text: `Saved ${data.filename} (${data.count} change${data.count === 1 ? "" : "s"}) to backups/daily-logs/.`,
-      });
+      toast.success(
+        `Saved ${data.filename} (${data.count} change${data.count === 1 ? "" : "s"}) to backups/daily-logs/.`
+      );
     } else {
-      setBanner({ type: "error", text: data.error || "Failed to save backup file." });
+      toast.error(data.error || "Failed to save backup file.");
     }
     setSavingBackup(false);
   }
 
   async function handleSendTelegram() {
     setSendingTelegram(true);
-    setBanner(null);
     const res = await fetch("/api/summary/daily", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -140,15 +89,9 @@ export default function LogsPage() {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      setBanner({
-        type: "success",
-        text: `End-of-Day summary for ${date} sent to Telegram!`,
-      });
+      toast.success(`End-of-Day summary for ${date} sent to Telegram!`);
     } else {
-      setBanner({
-        type: "error",
-        text: data.error || "Failed to send Telegram summary.",
-      });
+      toast.error(data.error || "Failed to send Telegram summary.");
     }
     setSendingTelegram(false);
   }
@@ -193,21 +136,6 @@ export default function LogsPage() {
           </button>
         </div>
       </div>
-
-      {banner && (
-        <div
-          className={`rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between ${
-            banner.type === "success"
-              ? "bg-ok-soft border-ok/30 text-ok"
-              : "bg-danger-soft border-danger/30 text-danger"
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button type="button" onClick={() => setBanner(null)} className="text-xs">
-            ✕
-          </button>
-        </div>
-      )}
 
       {/* End-of-Day Telegram Summary Card */}
       <section className="rounded-xl border bg-surface p-4 space-y-3">

@@ -1,7 +1,8 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Nav from "./components/Nav";
+import Providers from "./components/Providers";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -16,6 +17,20 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: "Lot Tracker — Textile Inventory Management",
   description: "GR parcel tracking, outbound sales, analytics, and daily audit logs",
+  manifest: "/manifest.webmanifest",
+  icons: {
+    icon: "/icon.svg",
+    apple: "/icon.svg",
+  },
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Lot Tracker",
+  },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#0d1017",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -33,12 +48,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="min-h-full bg-page text-ink">
-        <div className="min-h-screen flex flex-col lg:flex-row">
-          <Nav />
-          <div className="flex-1 min-w-0 flex flex-col">
-            {children}
+        <Providers>
+          <div className="min-h-screen flex flex-col lg:flex-row">
+            <Nav />
+            <div className="flex-1 min-w-0 flex flex-col">{children}</div>
           </div>
-        </div>
+        </Providers>
       </body>
     </html>
   );

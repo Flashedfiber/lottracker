@@ -2,8 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import { formatHundredths, formatInr, toHundredths } from "@/lib/stock";
 import { useShowRates } from "@/lib/rates-pref";
+import { useActiveParcelsQuery, useInvalidateInventory, usePartiesQuery } from "@/lib/queries";
 import SearchableSelect, { SelectOption } from "../components/SearchableSelect";
 
 type ActiveParcel = {
@@ -19,47 +21,18 @@ type Line = { item: string; party: string; text: string; gr: string; qty: string
 const emptyLine = (): Line => ({ item: "", party: "", text: "", gr: "", qty: "", rate: "" });
 
 export default function OutboundPage() {
-  const [parcels, setParcels] = useState<ActiveParcel[]>([]);
-  const [outboundParties, setOutboundParties] = useState<string[]>([]);
+  const parcelsQuery = useActiveParcelsQuery();
+  const parcels = useMemo(() => parcelsQuery.data ?? [], [parcelsQuery.data]);
+  const { data: outboundParties = [] } = usePartiesQuery("outbound");
+  const invalidateInventory = useInvalidateInventory();
   const [outboundParty, setOutboundParty] = useState("");
   const [buyerRef, setBuyerRef] = useState("");
   const [soldDate, setSoldDate] = useState("");
   const [lines, setLines] = useState<Line[]>([emptyLine()]);
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const [grHighlight, setGrHighlight] = useState(0);
-  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [showRates, setShowRates] = useShowRates();
-
-  async function loadParcels() {
-    const res = await fetch("/api/parcels/active");
-    if (res.ok) setParcels(await res.json());
-  }
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/parcels/active")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: ActiveParcel[]) => {
-        if (active) setParcels(data);
-      })
-      .catch(() => {});
-
-    fetch("/api/parties?type=outbound")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: unknown) => {
-        if (active) {
-          setOutboundParties(
-            Array.isArray(data) ? data.filter((n): n is string => typeof n === "string") : []
-          );
-        }
-      })
-      .catch(() => {});
-
-    return () => {
-      active = false;
-    };
-  }, []);
 
   useEffect(() => {
     function onDown(e: MouseEvent) {
@@ -223,7 +196,6 @@ export default function OutboundPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    setMessage(null);
 
     const res = await fetch("/api/outbound", {
       method: "POST",
@@ -242,18 +214,15 @@ export default function OutboundPage() {
     const data = await res.json();
 
     if (res.ok) {
-      setMessage({
-        type: "success",
-        text: `Sale ${data.saleCode} logged (${data.lines} item${data.lines > 1 ? "s" : ""}).`,
-      });
+      toast.success(`Sale ${data.saleCode} logged (${data.lines} item${data.lines > 1 ? "s" : ""}).`);
       setOutboundParty("");
       setBuyerRef("");
       setSoldDate("");
       setLines([emptyLine()]);
       setOpenIdx(null);
-      loadParcels();
+      invalidateInventory();
     } else {
-      setMessage({ type: "error", text: data.error });
+      toast.error(data.error || "Failed to log sale.");
     }
     setLoading(false);
   }
@@ -274,21 +243,6 @@ export default function OutboundPage() {
           View Sales Ledger →
         </Link>
       </div>
-
-      {message && (
-        <div
-          className={`rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between ${
-            message.type === "success"
-              ? "bg-ok-soft border-ok/30 text-ok"
-              : "bg-danger-soft border-danger/30 text-danger"
-          }`}
-        >
-          <span>{message.text}</span>
-          <button type="button" onClick={() => setMessage(null)} className="text-xs">
-            ✕
-          </button>
-        </div>
-      )}
 
       <form onSubmit={handleSubmit} className="grid lg:grid-cols-3 gap-5 items-start">
         <div className="lg:col-span-2 space-y-4">

@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SaleRow, toDateInputValue } from "@/lib/stock";
+import { usePartiesQuery } from "@/lib/queries";
 import EditPasswordGate from "./EditPasswordGate";
 import SearchableSelect from "./SearchableSelect";
+import { AppDialog } from "./ModalShell";
 
 export default function EditSaleModal({
   saleLines,
@@ -20,7 +22,7 @@ export default function EditSaleModal({
   const [editPassword, setEditPassword] = useState<string | null>(null);
   const [saleCode, setSaleCode] = useState(header.sale_code);
   const [outboundParty, setOutboundParty] = useState(header.outbound_party_name || "");
-  const [outboundParties, setOutboundParties] = useState<string[]>([]);
+  const { data: outboundParties = [] } = usePartiesQuery("outbound");
   const [buyerRef, setBuyerRef] = useState(header.buyer_ref || "");
   const [soldDate, setSoldDate] = useState(toDateInputValue(header.sold_date));
   const [lineQtys, setLineQtys] = useState<Record<string, string>>(() =>
@@ -36,31 +38,6 @@ export default function EditSaleModal({
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/parties?type=outbound")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: unknown) => {
-        if (active) {
-          setOutboundParties(
-            Array.isArray(data) ? data.filter((n): n is string => typeof n === "string") : []
-          );
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -128,31 +105,15 @@ export default function EditSaleModal({
       : [outboundParty, ...outboundParties];
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <AppDialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
+      title={`Edit Sale ${header.sale_code}`}
+      description={isVoided ? "Voided sale — line quantities are locked." : undefined}
     >
-      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border bg-surface text-ink p-5 shadow-2xl">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-lg font-semibold">Edit Sale {header.sale_code}</h2>
-            {isVoided && (
-              <p className="text-xs text-danger">Voided sale — line quantities are locked.</p>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm text-muted hover:text-ink px-2 py-1 rounded"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3 text-sm">
+      <form onSubmit={handleSubmit} className="space-y-3 text-sm">
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-medium mb-1">Sale Code</label>
@@ -268,7 +229,6 @@ export default function EditSaleModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </AppDialog>
   );
 }

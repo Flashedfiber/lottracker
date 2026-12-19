@@ -1,16 +1,18 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { toast } from "sonner";
 import {
-  SaleRow,
   StockRow,
   dateKeyInOffset,
   formatTotals,
   isSettledRow,
   toHundredths,
 } from "@/lib/stock";
+import { useInvalidateInventory, useSalesQuery, useStockQuery } from "@/lib/queries";
+import { DashboardSkeleton } from "../components/Skeleton";
 import GrDetailDrawer from "../components/GrDetailDrawer";
 import EditParcelModal from "../components/EditParcelModal";
 import EditSaleModal from "../components/EditSaleModal";
@@ -30,10 +32,22 @@ function SettledContent() {
   const searchParams = useSearchParams();
   const urlQ = searchParams.get("q") ?? "";
 
-  const [stock, setStock] = useState<StockRow[]>([]);
-  const [sales, setSales] = useState<SaleRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const stockQuery = useStockQuery();
+  const salesQuery = useSalesQuery();
+  const invalidateInventory = useInvalidateInventory();
+  const stock = useMemo(() => stockQuery.data ?? [], [stockQuery.data]);
+  const sales = useMemo(() => salesQuery.data ?? [], [salesQuery.data]);
+  const loading = (stockQuery.isLoading || salesQuery.isLoading) && stock.length === 0;
+  const dataUpdatedAt = stockQuery.dataUpdatedAt;
+  const lastUpdated = useMemo(
+    () => (dataUpdatedAt ? new Date(dataUpdatedAt) : null),
+    [dataUpdatedAt]
+  );
+  const nowMs = dataUpdatedAt || 0;
+  const tzOffset = useMemo(
+    () => (lastUpdated ? lastUpdated.getTimezoneOffset() : 0),
+    [lastUpdated]
+  );
 
   const [tab, setTab] = useState<"settled" | "paid_active">("settled");
   const [viewMode, setViewMode] = useState<"flat" | "supplier">("flat");
@@ -47,36 +61,10 @@ function SettledContent() {
   const [unmarkTarget, setUnmarkTarget] = useState<StockRow | null>(null);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
   const [slipSaleId, setSlipSaleId] = useState<string | null>(null);
-  const [banner, setBanner] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
-  const loadAll = useCallback(async () => {
-    const [stockRes, salesRes] = await Promise.all([fetch("/api/stock"), fetch("/api/sales")]);
-    if (stockRes.ok) setStock(await stockRes.json());
-    if (salesRes.ok) setSales(await salesRes.json());
-    setLastUpdated(new Date());
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([fetch("/api/stock"), fetch("/api/sales")])
-      .then(async ([stockRes, salesRes]) => {
-        if (!active) return;
-        if (stockRes.ok) setStock(await stockRes.json());
-        if (salesRes.ok) setSales(await salesRes.json());
-        setLastUpdated(new Date());
-        setLoading(false);
-      })
-      .catch(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const nowMs = lastUpdated ? lastUpdated.getTime() : 0;
-  const tzOffset = lastUpdated ? lastUpdated.getTimezoneOffset() : 0;
+  function loadAll() {
+    invalidateInventory();
+  }
 
   const settledAll = useMemo(
     () =>
@@ -152,7 +140,6 @@ function SettledContent() {
   );
 
   async function executeUnmarkPaid(parcel: StockRow, editPassword: string) {
-    setBanner(null);
     const res = await fetch(`/api/parcels/${parcel.id}/pay`, {
       method: "POST",
       headers: {
@@ -163,13 +150,10 @@ function SettledContent() {
     });
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
-      setBanner({
-        type: "success",
-        text: `GR ${parcel.gr_number} unmarked as paid and restored to the main Dashboard.`,
-      });
+      toast.success(`GR ${parcel.gr_number} unmarked as paid and restored to Dashboard.`);
       loadAll();
     } else {
-      setBanner({ type: "error", text: data.error || "Failed to unmark paid status." });
+      toast.error(data.error || "Failed to unmark paid status.");
     }
     setUnmarkTarget(null);
   }
@@ -271,21 +255,6 @@ function SettledContent() {
             </Link>
           </div>
         </div>
-
-        {banner && (
-          <div
-            className={`rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between ${
-              banner.type === "success"
-                ? "bg-ok-soft border-ok/30 text-ok"
-                : "bg-danger-soft border-danger/30 text-danger"
-            }`}
-          >
-            <span>{banner.text}</span>
-            <button type="button" onClick={() => setBanner(null)} className="text-xs">
-              ✕
-            </button>
-          </div>
-        )}
 
         {/* KPI strip */}
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
@@ -413,9 +382,7 @@ function SettledContent() {
 
         {/* Content */}
         {loading ? (
-          <div className="rounded-xl border bg-surface py-12 text-center text-sm text-muted">
-            Loading settled purchases...
-          </div>
+          <DashboardSkeleton />
         ) : activeList.length === 0 ? (
           <div className="rounded-xl border bg-surface py-12 px-4 text-center space-y-2">
             <p className="text-sm text-muted">
@@ -490,7 +457,7 @@ function SettledContent() {
             setSlipSaleId(saleId);
           }}
           onClosed={(text) => {
-            setBanner({ type: "success", text });
+            toast.success(text);
             loadAll();
           }}
         />
@@ -502,7 +469,7 @@ function SettledContent() {
           allStock={stock}
           onClose={() => setMarkingPaidParcel(null)}
           onSaved={(text) => {
-            setBanner({ type: "success", text });
+            toast.success(text);
             loadAll();
           }}
         />
@@ -513,7 +480,7 @@ function SettledContent() {
           parcel={editingParcel}
           onClose={() => setEditingParcel(null)}
           onSaved={(text) => {
-            setBanner({ type: "success", text });
+            toast.success(text);
             loadAll();
           }}
         />
@@ -524,7 +491,7 @@ function SettledContent() {
           saleLines={editingSaleLines}
           onClose={() => setEditingSaleId(null)}
           onSaved={(text) => {
-            setBanner({ type: "success", text });
+            toast.success(text);
             loadAll();
           }}
         />

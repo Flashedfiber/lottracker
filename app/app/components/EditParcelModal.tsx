@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { StockRow, toDateInputValue } from "@/lib/stock";
+import { useItemsQuery, usePartiesQuery } from "@/lib/queries";
 import EditPasswordGate from "./EditPasswordGate";
 import SearchableSelect from "./SearchableSelect";
-
-type ItemOption = { name: string; default_unit: string | null };
+import { AppDialog } from "./ModalShell";
 
 export default function EditParcelModal({
   parcel,
@@ -31,32 +31,10 @@ export default function EditParcelModal({
   );
   const [receivedDate, setReceivedDate] = useState(toDateInputValue(parcel.received_date));
 
-  const [items, setItems] = useState<ItemOption[]>([]);
-  const [parties, setParties] = useState<string[]>([]);
+  const { data: items = [] } = useItemsQuery();
+  const { data: parties = [] } = usePartiesQuery("inbound");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    fetch("/api/items")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: unknown) => setItems(Array.isArray(data) ? data : []))
-      .catch(() => setItems([]));
-
-    fetch("/api/parties?type=inbound")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: unknown) =>
-        setParties(Array.isArray(data) ? data.filter((n): n is string => typeof n === "string") : [])
-      )
-      .catch(() => setParties([]));
-  }, []);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -114,31 +92,15 @@ export default function EditParcelModal({
   const partyList = !partyName || parties.includes(partyName) ? parties : [partyName, ...parties];
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <AppDialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
+      title="Edit Parcel"
+      description={`Already sold: ${parcel.quantity_sold} ${parcel.primary_unit || ""}`}
     >
-      <div className="w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl border bg-surface text-ink p-5 shadow-2xl">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h2 className="text-lg font-semibold">Edit Parcel</h2>
-            <p className="text-xs text-muted">
-              Already sold: {parcel.quantity_sold} {parcel.primary_unit}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="text-sm text-muted hover:text-ink px-2 py-1 rounded"
-            aria-label="Close"
-          >
-            ✕
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-3 text-sm">
+      <form onSubmit={handleSubmit} className="space-y-3 text-sm">
           <div>
             <label className="block text-xs font-medium mb-1">GR Number</label>
             <input
@@ -269,7 +231,6 @@ export default function EditParcelModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </AppDialog>
   );
 }

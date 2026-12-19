@@ -5,6 +5,8 @@ import Link from "next/link";
 import SearchableSelect, { SelectOption } from "../components/SearchableSelect";
 import { formatInr } from "@/lib/stock";
 import { useShowRates } from "@/lib/rates-pref";
+import { toast } from "sonner";
+import { useInvalidateInventory, useItemsQuery, usePartiesQuery } from "@/lib/queries";
 
 const LAST_INBOUND_KEY = "lt-last-inbound";
 
@@ -39,27 +41,15 @@ export default function InboundPage() {
   const [keepBatchFields, setKeepBatchFields] = useState(true);
   const [lastUsed, setLastUsed] = useState<LastInboundPref | null>(null);
 
-  const [parties, setParties] = useState<string[]>([]);
-  const [items, setItems] = useState<{ name: string; default_unit: string | null }[]>([]);
+  const { data: parties = [] } = usePartiesQuery("inbound");
+  const { data: items = [] } = useItemsQuery();
+  const invalidateInventory = useInvalidateInventory();
   const [dupCheck, setDupCheck] = useState<DuplicateCheck>({ grExists: null, billMatches: [] });
-  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
 
   const [showRates, setShowRates] = useShowRates();
 
   useEffect(() => {
-    fetch("/api/parties?type=inbound")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: unknown) =>
-        setParties(Array.isArray(data) ? data.filter((name): name is string => typeof name === "string") : [])
-      )
-      .catch(() => setParties([]));
-
-    fetch("/api/items")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: unknown) => setItems(Array.isArray(data) ? data : []))
-      .catch(() => setItems([]));
-
     const timer = setTimeout(() => {
       try {
         const saved = localStorage.getItem(LAST_INBOUND_KEY);
@@ -138,7 +128,6 @@ export default function InboundPage() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    setMessage(null);
 
     const res = await fetch("/api/inbound", {
       method: "POST",
@@ -158,7 +147,8 @@ export default function InboundPage() {
     const data = await res.json();
 
     if (res.ok) {
-      setMessage({ type: "success", text: `Parcel ${grNumber.trim()} logged (${quantityIn} ${primaryUnit}).` });
+      toast.success(`Parcel ${grNumber.trim()} logged (${quantityIn} ${primaryUnit}).`);
+      invalidateInventory();
 
       const nextLast: LastInboundPref = {
         partyName,
@@ -184,7 +174,7 @@ export default function InboundPage() {
         setBillNumber("");
       }
     } else {
-      setMessage({ type: "error", text: data.error });
+      toast.error(data.error || "Failed to log parcel.");
     }
     setLoading(false);
   }
@@ -217,21 +207,6 @@ export default function InboundPage() {
           </Link>
         </div>
       </div>
-
-      {message && (
-        <div
-          className={`rounded-xl border px-4 py-2.5 text-sm flex items-center justify-between ${
-            message.type === "success"
-              ? "bg-ok-soft border-ok/30 text-ok"
-              : "bg-danger-soft border-danger/30 text-danger"
-          }`}
-        >
-          <span>{message.text}</span>
-          <button type="button" onClick={() => setMessage(null)} className="text-xs">
-            ✕
-          </button>
-        </div>
-      )}
 
       <div className="grid lg:grid-cols-3 gap-5 items-start">
         {/* Main Form Card */}

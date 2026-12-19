@@ -1,43 +1,24 @@
 "use client";
 
-import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { useAllPartiesQuery } from "@/lib/queries";
 
 type PartyType = "inbound" | "outbound";
-type PartyRecord = { id: string; name: string; party_type: PartyType };
 
 function PartiesContent() {
   const searchParams = useSearchParams();
   const initialType: PartyType =
     searchParams.get("type")?.toLowerCase() === "outbound" ? "outbound" : "inbound";
 
+  const qc = useQueryClient();
+  const { data: allParties = [] } = useAllPartiesQuery();
   const [activeType, setActiveType] = useState<PartyType>(initialType);
-  const [allParties, setAllParties] = useState<PartyRecord[]>([]);
   const [name, setName] = useState("");
   const [filter, setFilter] = useState("");
-  const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
   const [loading, setLoading] = useState(false);
-
-  const load = useCallback(async () => {
-    const res = await fetch("/api/parties?all=1");
-    const data: unknown = res.ok ? await res.json() : [];
-    setAllParties(Array.isArray(data) ? (data as PartyRecord[]) : []);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    fetch("/api/parties?all=1")
-      .then((res) => (res.ok ? res.json() : []))
-      .then((data: unknown) => {
-        if (active && Array.isArray(data)) {
-          setAllParties(data as PartyRecord[]);
-        }
-      })
-      .catch(() => {});
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const inboundParties = useMemo(
     () => allParties.filter((p) => p.party_type === "inbound"),
@@ -58,7 +39,6 @@ function PartiesContent() {
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    setMessage(null);
     const res = await fetch("/api/parties", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -66,14 +46,13 @@ function PartiesContent() {
     });
     const data = await res.json();
     if (res.ok) {
-      setMessage({
-        type: "success",
-        text: `${activeType === "inbound" ? "Inbound" : "Outbound"} party "${data.name}" added.`,
-      });
+      toast.success(
+        `${activeType === "inbound" ? "Inbound" : "Outbound"} party "${data.name}" added.`
+      );
       setName("");
-      load();
+      qc.invalidateQueries({ queryKey: ["parties"] });
     } else {
-      setMessage({ type: "error", text: data.error });
+      toast.error(data.error || "Failed to add party.");
     }
     setLoading(false);
   }
@@ -91,10 +70,7 @@ function PartiesContent() {
       <div className="grid sm:grid-cols-2 gap-3">
         <button
           type="button"
-          onClick={() => {
-            setActiveType("inbound");
-            setMessage(null);
-          }}
+          onClick={() => setActiveType("inbound")}
           className={`rounded-xl border p-4 text-left transition-all ${
             activeType === "inbound"
               ? "bg-accent-soft border-accent/40 ring-1 ring-accent/30"
@@ -114,10 +90,7 @@ function PartiesContent() {
 
         <button
           type="button"
-          onClick={() => {
-            setActiveType("outbound");
-            setMessage(null);
-          }}
+          onClick={() => setActiveType("outbound")}
           className={`rounded-xl border p-4 text-left transition-all ${
             activeType === "outbound"
               ? "bg-accent-soft border-accent/40 ring-1 ring-accent/30"
@@ -167,11 +140,6 @@ function PartiesContent() {
                 ? "Add Inbound Party"
                 : "Add Outbound Party"}
           </button>
-          {message && (
-            <p className={`text-xs ${message.type === "success" ? "text-ok" : "text-danger"}`}>
-              {message.text}
-            </p>
-          )}
         </form>
 
         <section className="lg:col-span-2 rounded-xl border bg-surface overflow-hidden">

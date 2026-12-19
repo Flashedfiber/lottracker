@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
+import { firstZodError, outboundSchema } from "@/lib/schemas";
 
 class LineError extends Error {
   status: number;
@@ -10,46 +11,23 @@ class LineError extends Error {
   }
 }
 
-const QTY = /^\d+(\.\d{1,2})?$/;
-
 export async function POST(req: NextRequest) {
-  const body = await req.json();
-  const outboundPartyInput = typeof body.outboundParty === "string" ? body.outboundParty.trim() : "";
-  const buyerRef = String(body.buyerRef ?? "").trim();
-  const soldDateInput = body.soldDate ? String(body.soldDate).trim() : "";
-  const raw: { grNumber?: string; quantity?: string | number; saleRate?: string | number | null }[] =
-    Array.isArray(body.lines) ? body.lines : [];
+  const rawBody = await req.json().catch(() => ({}));
+  const parsed = outboundSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json({ error: firstZodError(parsed.error) }, { status: 400 });
+  }
 
-  if (!outboundPartyInput && !buyerRef) {
-    return NextResponse.json(
-      { error: "Select an Outbound Party or enter a Buyer / Invoice Ref." },
-      { status: 400 }
-    );
-  }
-  if (soldDateInput && Number.isNaN(new Date(soldDateInput).getTime())) {
-    return NextResponse.json({ error: "Invalid sale date." }, { status: 400 });
-  }
-  if (raw.length === 0) return NextResponse.json({ error: "Add at least one item." }, { status: 400 });
+  const {
+    outboundParty: outboundPartyInput,
+    buyerRef,
+    soldDate: soldDateInput,
+    lines: parsedLines,
+  } = parsed.data;
 
-  const lines = raw.map((l) => ({
-    gr: String(l.grNumber ?? "").trim(),
-    qty: String(l.quantity ?? "").trim(),
-    rate: l.saleRate !== undefined && l.saleRate !== null ? String(l.saleRate).trim() : "",
-  }));
-
-  for (const l of lines) {
-    if (!l.gr) return NextResponse.json({ error: "Every item needs a GR Number." }, { status: 400 });
-    if (!QTY.test(l.qty) || Number(l.qty) <= 0) {
-      return NextResponse.json({ error: `Invalid quantity for ${l.gr}.` }, { status: 400 });
-    }
-    if (l.rate !== "" && !QTY.test(l.rate)) {
-      return NextResponse.json({ error: `Invalid sale rate for ${l.gr}.` }, { status: 400 });
-    }
-  }
-  if (new Set(lines.map((l) => l.gr)).size !== lines.length) {
-    return NextResponse.json({ error: "Each GR Number can appear only once per sale." }, { status: 400 });
-  }
-  lines.sort((a, b) => a.gr.localeCompare(b.gr)); // consistent lock order
+  const lines = parsedLines
+    .map((l) => ({ gr: l.grNumber, qty: l.quantity, rate: l.saleRate }))
+    .sort((a, b) => a.gr.localeCompare(b.gr)); // consistent lock order
 
   let outboundPartyCanonical: string | null = null;
   if (outboundPartyInput) {

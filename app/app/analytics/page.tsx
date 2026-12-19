@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { toast } from "sonner";
 import {
   DEFAULT_REMNANT_THRESHOLD,
-  SaleRow,
   StockRow,
   computeInventoryValuation,
   dateKeyInOffset,
@@ -17,6 +17,8 @@ import {
   toHundredths,
 } from "@/lib/stock";
 import { useShowRates } from "@/lib/rates-pref";
+import { useInvalidateInventory, useSalesQuery, useStockQuery } from "@/lib/queries";
+import { DashboardSkeleton } from "../components/Skeleton";
 import StockBreakdownChart from "../components/StockBreakdownChart";
 import FlowTrendChart from "../components/FlowTrendChart";
 import StockAgingSection from "../components/StockAgingSection";
@@ -31,10 +33,22 @@ import EditPasswordGate from "../components/EditPasswordGate";
 const REMNANT_THRESHOLDS = [5, 10, 25];
 
 export default function AnalyticsPage() {
-  const [stock, setStock] = useState<StockRow[]>([]);
-  const [sales, setSales] = useState<SaleRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+  const stockQuery = useStockQuery();
+  const salesQuery = useSalesQuery();
+  const invalidateInventory = useInvalidateInventory();
+  const stock = useMemo(() => stockQuery.data ?? [], [stockQuery.data]);
+  const sales = useMemo(() => salesQuery.data ?? [], [salesQuery.data]);
+  const loading = (stockQuery.isLoading || salesQuery.isLoading) && stock.length === 0;
+  const dataUpdatedAt = stockQuery.dataUpdatedAt;
+  const lastUpdated = useMemo(
+    () => (dataUpdatedAt ? new Date(dataUpdatedAt) : null),
+    [dataUpdatedAt]
+  );
+  const nowMs = dataUpdatedAt || 0;
+  const tzOffsetMinutes = useMemo(
+    () => (lastUpdated ? lastUpdated.getTimezoneOffset() : 0),
+    [lastUpdated]
+  );
 
   const [selectedUnit, setSelectedUnit] = useState<string>("");
   const [groupBy, setGroupBy] = useState<"item" | "party">("item");
@@ -49,37 +63,11 @@ export default function AnalyticsPage() {
   const [unmarkTarget, setUnmarkTarget] = useState<StockRow | null>(null);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
   const [slipSaleId, setSlipSaleId] = useState<string | null>(null);
-  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [showRates] = useShowRates();
 
-  const loadAll = useCallback(async () => {
-    const [stockRes, salesRes] = await Promise.all([fetch("/api/stock"), fetch("/api/sales")]);
-    if (stockRes.ok) setStock(await stockRes.json());
-    if (salesRes.ok) setSales(await salesRes.json());
-    setLastUpdated(new Date());
-    setLoading(false);
-  }, []);
-
-  useEffect(() => {
-    let active = true;
-    Promise.all([fetch("/api/stock"), fetch("/api/sales")])
-      .then(async ([stockRes, salesRes]) => {
-        if (!active) return;
-        if (stockRes.ok) setStock(await stockRes.json());
-        if (salesRes.ok) setSales(await salesRes.json());
-        setLastUpdated(new Date());
-        setLoading(false);
-      })
-      .catch(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  const nowMs = lastUpdated ? lastUpdated.getTime() : 0;
-  const tzOffsetMinutes = lastUpdated ? lastUpdated.getTimezoneOffset() : 0;
+  function loadAll() {
+    invalidateInventory();
+  }
 
   const units = useMemo(() => getAvailableUnits(stock), [stock]);
   const unit = useMemo(() => {
@@ -130,7 +118,7 @@ export default function AnalyticsPage() {
       setDateTo("");
       return;
     }
-    const baseMs = nowMs > 0 ? nowMs : Date.now();
+    const baseMs = nowMs > 0 ? nowMs : new Date().getTime();
     const endIso = new Date(baseMs).toISOString();
     const startIso = new Date(baseMs - days * 86_400_000).toISOString();
     setDateFrom(dateKeyInOffset(startIso, tzOffsetMinutes));
@@ -234,15 +222,6 @@ export default function AnalyticsPage() {
           </div>
         </div>
 
-        {statusMsg && (
-          <div className="rounded-xl border border-ok/30 bg-ok-soft px-4 py-2.5 text-sm text-ok flex items-center justify-between">
-            <span>{statusMsg}</span>
-            <button type="button" onClick={() => setStatusMsg(null)} className="text-xs">
-              ✕
-            </button>
-          </div>
-        )}
-
         {/* Controls Bar */}
         <div className="rounded-xl border bg-surface p-3 flex flex-wrap items-center gap-4 text-xs">
           {units.length > 0 && (
@@ -303,9 +282,7 @@ export default function AnalyticsPage() {
         </div>
 
         {loading ? (
-          <div className="rounded-xl border bg-surface py-16 text-center text-sm text-muted">
-            Loading inventory analytics...
-          </div>
+          <DashboardSkeleton />
         ) : stock.length === 0 ? (
           <div className="rounded-xl border bg-surface py-16 text-center text-sm text-muted">
             No parcels logged yet.
@@ -448,10 +425,7 @@ export default function AnalyticsPage() {
               unit={unit}
               nowMs={nowMs}
               onSelectParcel={(row) => setDrawerState({ id: row.id, openClose: false })}
-              onEditParcel={(row) => {
-                setStatusMsg(null);
-                setEditingParcel(row);
-              }}
+              onEditParcel={(row) => setEditingParcel(row)}
             />
 
             {/* Sell-through Table */}
@@ -515,20 +489,14 @@ export default function AnalyticsPage() {
                             <span className="inline-flex items-center gap-1.5">
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setStatusMsg(null);
-                                  setDrawerState({ id: r.id, openClose: true });
-                                }}
+                                onClick={() => setDrawerState({ id: r.id, openClose: true })}
                                 className="rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] font-medium text-danger hover:opacity-85"
                               >
                                 Close
                               </button>
                               <button
                                 type="button"
-                                onClick={() => {
-                                  setStatusMsg(null);
-                                  setEditingParcel(r);
-                                }}
+                                onClick={() => setEditingParcel(r)}
                                 className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
                               >
                                 Edit
@@ -556,22 +524,18 @@ export default function AnalyticsPage() {
           onClose={() => setDrawerState(null)}
           onEditParcel={(row) => {
             setDrawerState(null);
-            setStatusMsg(null);
             setEditingParcel(row);
           }}
           onMarkPaid={(row) => {
             setDrawerState(null);
-            setStatusMsg(null);
             setMarkingPaidParcel(row);
           }}
           onUnmarkPaid={(row) => {
             setDrawerState(null);
-            setStatusMsg(null);
             setUnmarkTarget(row);
           }}
           onEditSale={(saleId) => {
             setDrawerState(null);
-            setStatusMsg(null);
             setEditingSaleId(saleId);
           }}
           onViewSlip={(saleId) => {
@@ -579,7 +543,7 @@ export default function AnalyticsPage() {
             setSlipSaleId(saleId);
           }}
           onClosed={(msg) => {
-            setStatusMsg(msg);
+            toast.success(msg);
             loadAll();
           }}
         />
@@ -590,7 +554,7 @@ export default function AnalyticsPage() {
           parcel={editingParcel}
           onClose={() => setEditingParcel(null)}
           onSaved={(msg) => {
-            setStatusMsg(msg);
+            toast.success(msg);
             loadAll();
           }}
         />
@@ -601,7 +565,7 @@ export default function AnalyticsPage() {
           saleLines={editingSaleLines}
           onClose={() => setEditingSaleId(null)}
           onSaved={(msg) => {
-            setStatusMsg(msg);
+            toast.success(msg);
             loadAll();
           }}
         />
@@ -620,7 +584,7 @@ export default function AnalyticsPage() {
           allStock={stock}
           onClose={() => setMarkingPaidParcel(null)}
           onSaved={(msg) => {
-            setStatusMsg(msg);
+            toast.success(msg);
             loadAll();
           }}
         />
@@ -641,8 +605,11 @@ export default function AnalyticsPage() {
               body: JSON.stringify({ paid: false }),
             });
             if (res.ok) {
-              setStatusMsg(`GR ${unmarkTarget.gr_number} unmarked as paid.`);
+              toast.success(`GR ${unmarkTarget.gr_number} unmarked as paid.`);
               loadAll();
+            } else {
+              const errData = await res.json().catch(() => ({}));
+              toast.error(errData.error || "Failed to unmark paid.");
             }
             setUnmarkTarget(null);
           }}

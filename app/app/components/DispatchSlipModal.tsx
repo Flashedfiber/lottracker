@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { SaleRow, formatTotals, sumSalesByUnit } from "@/lib/stock";
+import { AppDialog } from "./ModalShell";
 
 export default function DispatchSlipModal({
   saleLines,
@@ -11,14 +12,6 @@ export default function DispatchSlipModal({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const header = saleLines[0];
   const isVoided = Boolean(header.voided_at);
@@ -60,14 +53,15 @@ export default function DispatchSlipModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4 print:static print:bg-white print:p-0"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <AppDialog
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
+      maxWidth="max-w-xl"
+      printClean
     >
-      <div className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-xl border bg-surface text-ink p-5 shadow-2xl print:max-w-none print:max-h-none print:border-0 print:shadow-none print:bg-white print:text-black print:p-2">
-        {/* Printable slip container */}
+      {/* Printable slip container */}
         <div id="dispatch-slip-print" className="space-y-4">
           <div className="flex items-start justify-between gap-3 border-b border-line pb-3 print:border-gray-300">
             <div>
@@ -175,7 +169,6 @@ export default function DispatchSlipModal({
             Close
           </button>
         </div>
-      </div>
-    </div>
+    </AppDialog>
   );
 }

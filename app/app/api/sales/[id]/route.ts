@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logChange } from "@/lib/changelog";
 import { verifyEditRequest } from "@/lib/edit-auth";
-
-const QTY = /^\d+(\.\d{1,2})?$/;
+import { firstZodError, salePatchSchema } from "@/lib/schemas";
 
 class SaleEditError extends Error {
   status: number;
@@ -13,12 +12,6 @@ class SaleEditError extends Error {
   }
 }
 
-type LinePatch = {
-  lineId?: string;
-  quantity?: string | number;
-  saleRate?: string | number | null;
-};
-
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = verifyEditRequest(req);
   if (!auth.ok) {
@@ -26,45 +19,26 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   }
 
   const { id } = await params;
-  const body = await req.json().catch(() => ({}));
-
-  const saleCode = String(body.saleCode ?? "").trim().toUpperCase();
-  const outboundPartyInput = typeof body.outboundParty === "string" ? body.outboundParty.trim() : "";
-  const buyerRef = String(body.buyerRef ?? "").trim();
-  const soldDate = body.soldDate ? String(body.soldDate).trim() : "";
-  const rawLines: LinePatch[] = Array.isArray(body.lines) ? body.lines : [];
-
-  if (!saleCode) {
-    return NextResponse.json({ error: "Sale Code is required." }, { status: 400 });
-  }
-  if (!outboundPartyInput && !buyerRef) {
-    return NextResponse.json(
-      { error: "Select an Outbound Party or enter a Buyer / Invoice Ref." },
-      { status: 400 }
-    );
-  }
-  if (!soldDate || Number.isNaN(new Date(soldDate).getTime())) {
-    return NextResponse.json({ error: "Valid sale date is required." }, { status: 400 });
+  const rawBody = await req.json().catch(() => ({}));
+  const parsed = salePatchSchema.safeParse(rawBody);
+  if (!parsed.success) {
+    return NextResponse.json({ error: firstZodError(parsed.error) }, { status: 400 });
   }
 
-  const lineUpdates = rawLines.map((l) => ({
-    lineId: String(l.lineId ?? "").trim(),
-    qty: String(l.quantity ?? "").trim(),
+  const {
+    saleCode,
+    outboundParty: outboundPartyInput,
+    buyerRef,
+    soldDate,
+    lines: parsedLines,
+  } = parsed.data;
+
+  const lineUpdates = parsedLines.map((l) => ({
+    lineId: l.lineId,
+    qty: l.quantity,
     hasRate: l.saleRate !== undefined,
-    rate: l.saleRate !== undefined && l.saleRate !== null ? String(l.saleRate).trim() : "",
+    rate: l.saleRate ?? "",
   }));
-
-  for (const l of lineUpdates) {
-    if (!l.lineId) {
-      return NextResponse.json({ error: "Invalid sale line ID." }, { status: 400 });
-    }
-    if (!QTY.test(l.qty) || Number(l.qty) <= 0) {
-      return NextResponse.json({ error: "Each line quantity must be greater than 0 (max 2 decimals)." }, { status: 400 });
-    }
-    if (l.hasRate && l.rate !== "" && !QTY.test(l.rate)) {
-      return NextResponse.json({ error: "Invalid sale rate (max 2 decimals)." }, { status: 400 });
-    }
-  }
 
   let outboundPartyCanonical: string | null = null;
   if (outboundPartyInput) {

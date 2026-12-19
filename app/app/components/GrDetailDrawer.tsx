@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { X } from "lucide-react";
 import {
   DEFAULT_REMNANT_THRESHOLD,
   SaleRow,
@@ -13,6 +14,7 @@ import {
   toHundredths,
 } from "@/lib/stock";
 import { useShowRates } from "@/lib/rates-pref";
+import { AppSheet } from "./ModalShell";
 
 export default function GrDetailDrawer({
   parcel,
@@ -46,14 +48,6 @@ export default function GrDetailDrawer({
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
   const [showRates] = useShowRates();
-
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if (e.key === "Escape") onClose();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
 
   const inH = toHundredths(parcel.quantity_in);
   const soldH = toHundredths(parcel.quantity_sold);
@@ -115,15 +109,15 @@ export default function GrDetailDrawer({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex justify-end"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+    <AppSheet
+      open
+      onOpenChange={(next) => {
+        if (!next) onClose();
       }}
+      title={`GR ${parcel.gr_number} Details`}
     >
-      <aside className="w-full max-w-lg h-full overflow-y-auto border-l bg-surface text-ink p-5 shadow-2xl flex flex-col gap-4">
-        {/* Header */}
-        <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
+      {/* Header */}
+      <div className="flex items-start justify-between gap-3 border-b border-line pb-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-xl font-semibold">{parcel.gr_number}</h2>
@@ -165,9 +159,9 @@ export default function GrDetailDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close drawer"
-            className="text-sm text-muted hover:text-ink px-2 py-1 rounded"
+            className="text-muted hover:text-ink hover:bg-soft p-1.5 rounded-lg transition-colors"
           >
-            ✕
+            <X className="w-4 h-4" />
           </button>
         </div>
 
@@ -468,7 +462,6 @@ export default function GrDetailDrawer({
             </div>
           )}
         </div>
-      </aside>
-    </div>
+    </AppSheet>
   );
 }

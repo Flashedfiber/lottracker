@@ -1,6 +1,16 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Legend,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { SaleRow, StockRow, formatHundredths, toHundredths } from "@/lib/stock";
 
 type PeriodBucket = {
@@ -8,19 +18,22 @@ type PeriodBucket = {
   label: string;
   inboundH: number;
   outboundH: number;
-  inboundCount: number;
-  outboundCount: number;
+  inbound: number;
+  outbound: number;
 };
 
 function startOfIsoWeek(d: Date): Date {
   const copy = new Date(d.getFullYear(), d.getMonth(), d.getDate());
-  const day = copy.getDay(); // 0=Sun..6=Sat
+  const day = copy.getDay();
   const diff = day === 0 ? -6 : 1 - day;
   copy.setDate(copy.getDate() + diff);
   return copy;
 }
 
-function periodKeyAndLabel(isoDate: string, granularity: "month" | "week"): { key: string; label: string } | null {
+function periodKeyAndLabel(
+  isoDate: string,
+  granularity: "month" | "week"
+): { key: string; label: string } | null {
   const d = new Date(isoDate);
   if (Number.isNaN(d.getTime())) return null;
 
@@ -52,15 +65,13 @@ export default function FlowTrendChart({
   granularity: "month" | "week";
   onGranularityChange: (g: "month" | "week") => void;
 }) {
-  const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-
   const buckets = useMemo(() => {
     const map = new Map<string, PeriodBucket>();
 
     const ensure = (key: string, label: string) => {
       let b = map.get(key);
       if (!b) {
-        b = { key, label, inboundH: 0, outboundH: 0, inboundCount: 0, outboundCount: 0 };
+        b = { key, label, inboundH: 0, outboundH: 0, inbound: 0, outbound: 0 };
         map.set(key, b);
       }
       return b;
@@ -72,7 +83,6 @@ export default function FlowTrendChart({
       if (!meta) continue;
       const b = ensure(meta.key, meta.label);
       b.inboundH += toHundredths(p.quantity_in);
-      b.inboundCount += 1;
     }
 
     for (const s of sales) {
@@ -82,19 +92,22 @@ export default function FlowTrendChart({
       if (!meta) continue;
       const b = ensure(meta.key, meta.label);
       b.outboundH += toHundredths(s.quantity_sold);
-      b.outboundCount += 1;
     }
 
-    const sorted = Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
-    // Keep up to 16 recent weeks so weekly bars stay crisp and readable.
+    const sorted = Array.from(map.values())
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .map((b) => ({
+        ...b,
+        inbound: b.inboundH / 100,
+        outbound: b.outboundH / 100,
+      }));
+
     return granularity === "week" ? sorted.slice(-16) : sorted;
   }, [stock, sales, unit, granularity]);
 
   const totalInH = useMemo(() => buckets.reduce((a, b) => a + b.inboundH, 0), [buckets]);
   const totalOutH = useMemo(() => buckets.reduce((a, b) => a + b.outboundH, 0), [buckets]);
   const netH = totalInH - totalOutH;
-
-  const activeBucket = hoveredKey ? buckets.find((b) => b.key === hoveredKey) ?? null : null;
 
   if (buckets.length === 0) {
     return (
@@ -104,31 +117,12 @@ export default function FlowTrendChart({
     );
   }
 
-  const maxH = Math.max(...buckets.map((b) => Math.max(b.inboundH, b.outboundH)), 1);
-  const svgW = Math.max(560, buckets.length * 52 + 64);
-  const svgH = 220;
-  const padLeft = 56;
-  const padRight = 16;
-  const padTop = 14;
-  const padBottom = 34;
-  const plotW = svgW - padLeft - padRight;
-  const plotH = svgH - padTop - padBottom;
-
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((frac) => ({
-    valH: Math.round(maxH * frac),
-    y: padTop + plotH * (1 - frac),
-  }));
-
-  const slotW = plotW / buckets.length;
-  const barW = Math.max(6, Math.min(18, slotW * 0.32));
-  const barGap = 3;
-
   return (
     <section className="rounded-xl border bg-surface p-5">
-      <div className="flex flex-wrap items-start justify-between gap-2 mb-3">
+      <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
         <div>
           <h3 className="text-sm font-semibold">Inbound vs. Outbound Flow</h3>
-          <p className="text-xs text-muted">
+          <p className="text-xs text-muted mt-0.5">
             Received vs. active sales ({unit}) ·{" "}
             <span className="text-ink font-medium">In: {formatHundredths(totalInH)}</span> ·{" "}
             <span className="text-ink font-medium">Out: {formatHundredths(totalOutH)}</span> · Net:{" "}
@@ -139,162 +133,78 @@ export default function FlowTrendChart({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 text-xs">
-          <div className="hidden sm:flex items-center gap-3 text-[11px] text-muted">
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#0ea5e9]" />
-              Inbound
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-sm bg-[#10b981]" />
-              Outbound
-            </span>
-          </div>
-          <div className="inline-flex rounded-lg border overflow-hidden">
-            <button
-              type="button"
-              onClick={() => onGranularityChange("month")}
-              className={`px-2.5 py-1 transition-colors ${
-                granularity === "month" ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
-              }`}
-            >
-              Monthly
-            </button>
-            <button
-              type="button"
-              onClick={() => onGranularityChange("week")}
-              className={`px-2.5 py-1 transition-colors ${
-                granularity === "week" ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
-              }`}
-            >
-              Weekly
-            </button>
-          </div>
+        <div className="inline-flex rounded-lg border overflow-hidden bg-input text-xs">
+          <button
+            type="button"
+            onClick={() => onGranularityChange("month")}
+            className={`px-2.5 py-1 transition-colors ${
+              granularity === "month" ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
+            }`}
+          >
+            Monthly
+          </button>
+          <button
+            type="button"
+            onClick={() => onGranularityChange("week")}
+            className={`px-2.5 py-1 transition-colors ${
+              granularity === "week" ? "bg-pill text-pill-ink font-medium" : "text-muted hover:bg-soft"
+            }`}
+          >
+            Weekly
+          </button>
         </div>
       </div>
 
-      {/* Hover detail banner */}
-      <div className="mb-2 min-h-[24px] rounded-lg bg-soft/60 px-3 py-1 text-xs flex flex-wrap items-center justify-between gap-2">
-        {activeBucket ? (
-          <>
-            <span className="font-medium">
-              {granularity === "week" ? `Week of ${activeBucket.label}` : activeBucket.label}
-            </span>
-            <span className="tabular-nums flex flex-wrap items-center gap-3">
-              <span>
-                In: <strong className="text-[#0ea5e9]">{formatHundredths(activeBucket.inboundH)}</strong>{" "}
-                <span className="text-muted">({activeBucket.inboundCount} GR)</span>
-              </span>
-              <span>
-                Out: <strong className="text-[#10b981]">{formatHundredths(activeBucket.outboundH)}</strong>{" "}
-                <span className="text-muted">({activeBucket.outboundCount} lines)</span>
-              </span>
-              <span>
-                Net:{" "}
-                <strong
-                  className={
-                    activeBucket.inboundH - activeBucket.outboundH >= 0 ? "text-ok" : "text-danger"
-                  }
-                >
-                  {activeBucket.inboundH - activeBucket.outboundH >= 0 ? "+" : ""}
-                  {formatHundredths(activeBucket.inboundH - activeBucket.outboundH)} {unit}
-                </strong>
-              </span>
-            </span>
-          </>
-        ) : (
-          <span className="text-muted">Hover or tap a period to inspect inbound, outbound, and net change.</span>
-        )}
-      </div>
-
-      <div className="overflow-x-auto">
-        <svg
-          width="100%"
-          viewBox={`0 0 ${svgW} ${svgH}`}
-          className="min-w-[520px]"
-          role="img"
-          aria-label="Inbound versus outbound stock flow chart"
-        >
-          {yTicks.map((t, idx) => (
-            <g key={idx}>
-              <line
-                x1={padLeft}
-                x2={svgW - padRight}
-                y1={t.y}
-                y2={t.y}
-                stroke="currentColor"
-                strokeOpacity={idx === 0 ? 0.25 : 0.1}
-                strokeDasharray={idx === 0 ? undefined : "3 3"}
-              />
-              <text
-                x={padLeft - 8}
-                y={t.y + 3}
-                textAnchor="end"
-                fontSize={10}
-                fill="currentColor"
-                opacity={0.6}
-              >
-                {t.valH >= 100_000 ? `${(t.valH / 100_000).toFixed(1)}k` : formatHundredths(t.valH)}
-              </text>
-            </g>
-          ))}
-
-          {buckets.map((b, i) => {
-            const xCenter = padLeft + slotW * i + slotW / 2;
-            const inH = (b.inboundH / maxH) * plotH;
-            const outH = (b.outboundH / maxH) * plotH;
-            const isHovered = hoveredKey === b.key;
-
-            return (
-              <g
-                key={b.key}
-                onMouseEnter={() => setHoveredKey(b.key)}
-                onMouseLeave={() => setHoveredKey(null)}
-                onClick={() => setHoveredKey((cur) => (cur === b.key ? null : b.key))}
-                className="cursor-pointer"
-              >
-                <rect
-                  x={padLeft + slotW * i + 2}
-                  y={padTop}
-                  width={Math.max(slotW - 4, 4)}
-                  height={plotH}
-                  rx={4}
-                  fill="currentColor"
-                  opacity={isHovered ? 0.08 : 0}
-                />
-                <rect
-                  x={xCenter - barW - barGap / 2}
-                  y={padTop + plotH - inH}
-                  width={barW}
-                  height={Math.max(inH, b.inboundH > 0 ? 2 : 0)}
-                  rx={2}
-                  fill="#0ea5e9"
-                  opacity={hoveredKey && !isHovered ? 0.45 : 0.95}
-                />
-                <rect
-                  x={xCenter + barGap / 2}
-                  y={padTop + plotH - outH}
-                  width={barW}
-                  height={Math.max(outH, b.outboundH > 0 ? 2 : 0)}
-                  rx={2}
-                  fill="#10b981"
-                  opacity={hoveredKey && !isHovered ? 0.45 : 0.95}
-                />
-                <text
-                  x={xCenter}
-                  y={svgH - 12}
-                  textAnchor="middle"
-                  fontSize={10}
-                  fill="currentColor"
-                  opacity={isHovered ? 1 : 0.65}
-                  fontWeight={isHovered ? 600 : 400}
-                >
-                  {b.label}
-                </text>
-              </g>
-            );
-          })}
-        </svg>
+      <div style={{ width: "100%", height: 260 }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={buckets} margin={{ top: 8, right: 12, left: 0, bottom: 4 }}>
+            <CartesianGrid strokeDasharray="3 3" stroke="var(--t-line)" vertical={false} />
+            <XAxis
+              dataKey="label"
+              tick={{ fontSize: 11, fill: "var(--t-muted)" }}
+              axisLine={{ stroke: "var(--t-line)" }}
+              tickLine={false}
+            />
+            <YAxis
+              tick={{ fontSize: 11, fill: "var(--t-muted)" }}
+              axisLine={false}
+              tickLine={false}
+              tickFormatter={(v) => (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v))}
+            />
+            <Tooltip
+              cursor={{ fill: "var(--t-soft)", fillOpacity: 0.45 }}
+              formatter={(value, name) => [
+                `${Number(value ?? 0).toLocaleString()} ${unit}`,
+                name === "inbound" ? "Inbound" : "Outbound",
+              ]}
+              contentStyle={{
+                backgroundColor: "var(--t-menu)",
+                border: "1px solid var(--t-border)",
+                borderRadius: "10px",
+                fontSize: "12px",
+                color: "var(--t-ink)",
+              }}
+            />
+            <Legend
+              wrapperStyle={{ fontSize: "11px" }}
+              formatter={(val) => (val === "inbound" ? "Inbound" : "Outbound")}
+            />
+            <Bar
+              dataKey="inbound"
+              fill="#0ea5e9"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={24}
+              isAnimationActive={false}
+            />
+            <Bar
+              dataKey="outbound"
+              fill="#10b981"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={24}
+              isAnimationActive={false}
+            />
+          </BarChart>
+        </ResponsiveContainer>
       </div>
     </section>
   );
