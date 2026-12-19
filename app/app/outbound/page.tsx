@@ -1,12 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { formatHundredths, formatInr, toHundredths } from "@/lib/stock";
 import { useShowRates } from "@/lib/rates-pref";
 import { useActiveParcelsQuery, useInvalidateInventory, usePartiesQuery } from "@/lib/queries";
 import SearchableSelect, { SelectOption } from "../components/SearchableSelect";
+import { AppDialog } from "../components/ModalShell";
+
+type DuplicateSaleMatch = {
+  sale_id: string;
+  sale_code: string;
+  outbound_party_name: string | null;
+  buyer_ref: string | null;
+  sold_date: string;
+  line_count: number;
+  items_summary: string;
+};
 
 type ActiveParcel = {
   gr_number: string;
@@ -32,7 +44,48 @@ export default function OutboundPage() {
   const [openIdx, setOpenIdx] = useState<number | null>(null);
   const [grHighlight, setGrHighlight] = useState(0);
   const [loading, setLoading] = useState(false);
+  const [checkingDup, setCheckingDup] = useState(false);
+  const [dupState, setDupState] = useState<{ checkedRef: string; matches: DuplicateSaleMatch[] }>({
+    checkedRef: "",
+    matches: [],
+  });
+  const [dupConfirmMatches, setDupConfirmMatches] = useState<DuplicateSaleMatch[] | null>(null);
+  const submittingRef = useRef(false);
   const [showRates, setShowRates] = useShowRates();
+
+  // Debounced live check for existing active sales with the same Invoice / Ref number.
+  useEffect(() => {
+    const ref = buyerRef.trim();
+    const norm = ref.toLowerCase();
+
+    if (!ref) {
+      const t = setTimeout(() => setDupState({ checkedRef: "", matches: [] }), 0);
+      return () => clearTimeout(t);
+    }
+
+    let active = true;
+    const timer = setTimeout(() => {
+      fetch(`/api/outbound/check?ref=${encodeURIComponent(ref)}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json: { refMatches?: DuplicateSaleMatch[] } | null) => {
+          if (active && json) {
+            setDupState({ checkedRef: norm, matches: json.refMatches ?? [] });
+          }
+        })
+        .catch(() => {});
+    }, 220);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [buyerRef]);
+
+  const activeRefMatches = useMemo(() => {
+    const norm = buyerRef.trim().toLowerCase();
+    if (!norm || dupState.checkedRef !== norm) return [];
+    return dupState.matches;
+  }, [buyerRef, dupState]);
 
   useEffect(() => {
     function onDown(e: MouseEvent) {
@@ -195,13 +248,58 @@ export default function OutboundPage() {
     return hasAny ? Math.round(sum * 100) / 100 : null;
   }, [lines]);
 
+  async function submitSale() {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    setLoading(true);
+
+    try {
+      const res = await fetch("/api/outbound", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          outboundParty,
+          buyerRef,
+          soldDate,
+          lines: lines.map((l) => ({
+            grNumber: l.gr,
+            quantity: l.qty,
+            saleRate: l.rate.trim() !== "" ? l.rate.trim() : null,
+          })),
+        }),
+      });
+      const data = await res.json();
+
+      if (res.ok) {
+        toast.success(`Sale ${data.saleCode} logged (${data.lines} item${data.lines > 1 ? "s" : ""}).`);
+        setOutboundParty("");
+        setBuyerRef("");
+        setSoldDate("");
+        setLines([emptyLine()]);
+        setOpenIdx(null);
+        setDupState({ checkedRef: "", matches: [] });
+        setDupConfirmMatches(null);
+        invalidateInventory();
+      } else {
+        toast.error(data.error || "Failed to log sale.");
+      }
+    } catch {
+      toast.error("Network error while logging sale.");
+    } finally {
+      submittingRef.current = false;
+      setLoading(false);
+    }
+  }
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (submittingRef.current || checkingDup) return;
     if (!outboundParty.trim()) {
       toast.error("Outbound Party (Buyer) is required.");
       return;
     }
-    if (!buyerRef.trim()) {
+    const cleanRef = buyerRef.trim();
+    if (!cleanRef) {
       toast.error("Invoice / Ref is required.");
       return;
     }
@@ -209,36 +307,36 @@ export default function OutboundPage() {
       toast.error("Sale Date is required.");
       return;
     }
-    setLoading(true);
 
-    const res = await fetch("/api/outbound", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        outboundParty,
-        buyerRef,
-        soldDate,
-        lines: lines.map((l) => ({
-          grNumber: l.gr,
-          quantity: l.qty,
-          saleRate: l.rate.trim() !== "" ? l.rate.trim() : null,
-        })),
-      }),
-    });
-    const data = await res.json();
-
-    if (res.ok) {
-      toast.success(`Sale ${data.saleCode} logged (${data.lines} item${data.lines > 1 ? "s" : ""}).`);
-      setOutboundParty("");
-      setBuyerRef("");
-      setSoldDate("");
-      setLines([emptyLine()]);
-      setOpenIdx(null);
-      invalidateInventory();
-    } else {
-      toast.error(data.error || "Failed to log sale.");
+    // Ensure duplicate invoice/ref check is fresh even if submitted faster than debounce.
+    const norm = cleanRef.toLowerCase();
+    let matches = dupState.checkedRef === norm ? dupState.matches : null;
+    if (matches === null) {
+      setCheckingDup(true);
+      try {
+        const checkRes = await fetch(`/api/outbound/check?ref=${encodeURIComponent(cleanRef)}`, {
+          cache: "no-store",
+        });
+        if (checkRes.ok) {
+          const json = (await checkRes.json()) as { refMatches?: DuplicateSaleMatch[] };
+          matches = json.refMatches ?? [];
+          setDupState({ checkedRef: norm, matches });
+        } else {
+          matches = [];
+        }
+      } catch {
+        matches = [];
+      } finally {
+        setCheckingDup(false);
+      }
     }
-    setLoading(false);
+
+    if (matches.length > 0) {
+      setDupConfirmMatches(matches);
+      return;
+    }
+
+    await submitSale();
   }
 
   return (
@@ -297,7 +395,9 @@ export default function OutboundPage() {
                   value={buyerRef}
                   onChange={(e) => setBuyerRef(e.target.value)}
                   placeholder="e.g. 388 or invoice note"
-                  className="w-full border rounded-lg px-3 py-2 text-sm"
+                  className={`w-full border rounded-lg px-3 py-2 text-sm ${
+                    activeRefMatches.length > 0 ? "border-warn" : ""
+                  }`}
                 />
               </div>
 
@@ -314,6 +414,38 @@ export default function OutboundPage() {
                 />
               </div>
             </div>
+
+            {activeRefMatches.length > 0 && (
+              <div className="rounded-lg border border-warn/40 bg-warn-soft px-3 py-2.5 text-xs text-warn space-y-1.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+                    <p className="font-semibold leading-snug">
+                      Double-check bill: Invoice / Ref{" "}
+                      <span className="font-mono">{buyerRef.trim()}</span> is already present on{" "}
+                      {activeRefMatches.length} active sale{activeRefMatches.length > 1 ? "s" : ""}:
+                    </p>
+                  </div>
+                  <Link
+                    href={`/dashboard?q=${encodeURIComponent(buyerRef.trim())}#sales`}
+                    target="_blank"
+                    className="shrink-0 underline text-[11px] font-medium hover:opacity-80"
+                  >
+                    Inspect →
+                  </Link>
+                </div>
+                <ul className="space-y-1 pl-6 text-[11px] opacity-95">
+                  {activeRefMatches.map((m) => (
+                    <li key={m.sale_id}>
+                      • <span className="font-mono font-semibold">{m.sale_code}</span>
+                      {m.outbound_party_name ? ` — ${m.outbound_party_name}` : ""} (
+                      {new Date(m.sold_date).toLocaleDateString()}
+                      {m.items_summary ? ` · ${m.items_summary}` : ""})
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
           </section>
 
           {/* Line items */}
@@ -608,7 +740,14 @@ export default function OutboundPage() {
             </div>
             <div className="flex justify-between gap-2 py-1.5 border-b border-line">
               <dt className="text-muted">Invoice / Ref</dt>
-              <dd className="text-right">{buyerRef.trim() || "—"}</dd>
+              <dd className="text-right flex items-center justify-end gap-1.5">
+                <span>{buyerRef.trim() || "—"}</span>
+                {activeRefMatches.length > 0 && (
+                  <span className="rounded-full bg-warn-soft border border-warn/30 px-1.5 py-0.5 text-[10px] font-semibold text-warn">
+                    Duplicate
+                  </span>
+                )}
+              </dd>
             </div>
             <div className="flex justify-between gap-2 py-1.5 border-b border-line">
               <dt className="text-muted">Sale Date</dt>
@@ -650,12 +789,14 @@ export default function OutboundPage() {
 
           <button
             type="submit"
-            disabled={loading || !ready}
+            disabled={loading || checkingDup || !ready}
             className="w-full rounded-lg bg-accent text-accent-ink py-2.5 text-sm font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
           >
             {loading
               ? "Processing Sale..."
-              : `Log Sale (${lines.length} item${lines.length > 1 ? "s" : ""})`}
+              : checkingDup
+                ? "Checking Invoice..."
+                : `Log Sale (${lines.length} item${lines.length > 1 ? "s" : ""})`}
           </button>
 
           <p className="text-[11px] text-subtle leading-relaxed">
@@ -663,6 +804,70 @@ export default function OutboundPage() {
           </p>
         </aside>
       </form>
+
+      {dupConfirmMatches && (
+        <AppDialog
+          open
+          elevated
+          onOpenChange={(next) => {
+            if (!next && !loading) setDupConfirmMatches(null);
+          }}
+          maxWidth="max-w-md"
+        >
+          <div className="flex items-start gap-3 mb-3">
+            <div className="w-9 h-9 rounded-lg bg-warn-soft text-warn flex items-center justify-center shrink-0">
+              <AlertTriangle className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold leading-tight">
+                Duplicate Invoice / Ref — Double Check
+              </h2>
+              <p className="text-xs text-muted mt-1 leading-relaxed">
+                Invoice / Ref <strong className="font-mono text-ink">{buyerRef.trim()}</strong> is
+                already logged on {dupConfirmMatches.length} active sale
+                {dupConfirmMatches.length > 1 ? "s" : ""}. Please verify this bill is not being
+                entered twice.
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-warn/30 bg-warn-soft/60 p-3 space-y-1.5 text-xs mb-4 max-h-48 overflow-y-auto">
+            {dupConfirmMatches.map((m) => (
+              <div key={m.sale_id} className="leading-snug">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono font-semibold text-ink">{m.sale_code}</span>
+                  <span className="text-[11px] text-muted">
+                    {new Date(m.sold_date).toLocaleDateString()}
+                  </span>
+                </div>
+                <p className="text-[11px] text-muted">
+                  {m.outbound_party_name || "No buyer"}
+                  {m.items_summary ? ` · ${m.items_summary}` : ""}
+                </p>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => setDupConfirmMatches(null)}
+              className="rounded-lg border px-3 py-1.5 text-xs font-medium hover:bg-soft disabled:opacity-50"
+            >
+              Cancel &amp; Check
+            </button>
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => submitSale()}
+              className="rounded-lg bg-warn text-black px-4 py-1.5 text-xs font-semibold hover:opacity-90 disabled:opacity-50"
+            >
+              {loading ? "Logging Sale..." : "Yes, Log Sale Anyway"}
+            </button>
+          </div>
+        </AppDialog>
+      )}
     </main>
   );
 }

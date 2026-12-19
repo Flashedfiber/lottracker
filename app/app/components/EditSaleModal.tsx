@@ -1,12 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { Lock } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, Lock } from "lucide-react";
 import { SaleRow, toDateInputValue } from "@/lib/stock";
 import { usePartiesQuery } from "@/lib/queries";
 import SearchableSelect from "./SearchableSelect";
 import { AppDialog } from "./ModalShell";
 import { useEditMode } from "./EditModeProvider";
+
+type DuplicateSaleMatch = {
+  sale_id: string;
+  sale_code: string;
+  outbound_party_name: string | null;
+  buyer_ref: string | null;
+  sold_date: string;
+  line_count: number;
+  items_summary: string;
+};
 
 export default function EditSaleModal({
   saleLines,
@@ -39,6 +49,49 @@ export default function EditSaleModal({
   );
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dupState, setDupState] = useState<{ checkedRef: string; matches: DuplicateSaleMatch[] }>({
+    checkedRef: "",
+    matches: [],
+  });
+  const [ackDuplicate, setAckDuplicate] = useState(false);
+
+  useEffect(() => {
+    const ref = buyerRef.trim();
+    const norm = ref.toLowerCase();
+
+    if (!ref) {
+      const t = setTimeout(() => {
+        setDupState({ checkedRef: "", matches: [] });
+        setAckDuplicate(false);
+      }, 0);
+      return () => clearTimeout(t);
+    }
+
+    let active = true;
+    const timer = setTimeout(() => {
+      const params = new URLSearchParams({ ref, excludeId: header.sale_id });
+      fetch(`/api/outbound/check?${params.toString()}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((json: { refMatches?: DuplicateSaleMatch[] } | null) => {
+          if (active && json) {
+            setDupState({ checkedRef: norm, matches: json.refMatches ?? [] });
+            setAckDuplicate(false);
+          }
+        })
+        .catch(() => {});
+    }, 220);
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [buyerRef, header.sale_id]);
+
+  const activeRefMatches = useMemo(() => {
+    const norm = buyerRef.trim().toLowerCase();
+    if (!norm || dupState.checkedRef !== norm) return [];
+    return dupState.matches;
+  }, [buyerRef, dupState]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -60,6 +113,39 @@ export default function EditSaleModal({
     }
     if (!soldDate.trim()) {
       setError("Sale Date is required.");
+      return;
+    }
+
+    const cleanRef = buyerRef.trim();
+    const norm = cleanRef.toLowerCase();
+    let matches = dupState.checkedRef === norm ? dupState.matches : null;
+    if (matches === null) {
+      setSaving(true);
+      try {
+        const params = new URLSearchParams({ ref: cleanRef, excludeId: header.sale_id });
+        const checkRes = await fetch(`/api/outbound/check?${params.toString()}`, {
+          cache: "no-store",
+        });
+        if (checkRes.ok) {
+          const json = (await checkRes.json()) as { refMatches?: DuplicateSaleMatch[] };
+          matches = json.refMatches ?? [];
+          setDupState({ checkedRef: norm, matches });
+          setAckDuplicate(false);
+        } else {
+          matches = [];
+        }
+      } catch {
+        matches = [];
+      }
+      if (matches.length > 0) {
+        setError("Duplicate Invoice / Ref found — please review the warning above and confirm before saving.");
+        setSaving(false);
+        return;
+      }
+    }
+
+    if (matches.length > 0 && !ackDuplicate) {
+      setError("Please confirm the duplicate Invoice / Ref warning before saving.");
       return;
     }
     setSaving(true);
@@ -176,8 +262,39 @@ export default function EditSaleModal({
               required
               value={buyerRef}
               onChange={(e) => setBuyerRef(e.target.value)}
-              className="w-full border rounded-lg px-3 py-1.5"
+              className={`w-full border rounded-lg px-3 py-1.5 ${
+                activeRefMatches.length > 0 ? "border-warn" : ""
+              }`}
             />
+            {activeRefMatches.length > 0 && (
+              <div className="mt-2 rounded-lg border border-warn/40 bg-warn-soft p-2.5 text-xs text-warn space-y-1.5">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                  <span>
+                    Double-check: &ldquo;{buyerRef.trim()}&rdquo; already exists on{" "}
+                    {activeRefMatches.length} other active sale
+                    {activeRefMatches.length > 1 ? "s" : ""}:
+                  </span>
+                </p>
+                <ul className="space-y-0.5 pl-5 text-[11px] opacity-95">
+                  {activeRefMatches.map((m) => (
+                    <li key={m.sale_id}>
+                      • <span className="font-mono font-semibold">{m.sale_code}</span>
+                      {m.outbound_party_name ? ` — ${m.outbound_party_name}` : ""} (
+                      {new Date(m.sold_date).toLocaleDateString()})
+                    </li>
+                  ))}
+                </ul>
+                <label className="flex items-center gap-2 pt-1 text-[11px] text-ink cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={ackDuplicate}
+                    onChange={(e) => setAckDuplicate(e.target.checked)}
+                  />
+                  <span>I double-checked — save duplicate Invoice / Ref anyway</span>
+                </label>
+              </div>
+            )}
           </div>
 
           <div className="pt-1">
@@ -255,7 +372,7 @@ export default function EditSaleModal({
             </button>
             <button
               type="submit"
-              disabled={saving || !editMode}
+              disabled={saving || !editMode || (activeRefMatches.length > 0 && !ackDuplicate)}
               className="bg-accent text-accent-ink rounded-lg px-4 py-1.5 text-xs font-medium disabled:opacity-50"
             >
               {saving ? "Saving..." : "Save Changes"}

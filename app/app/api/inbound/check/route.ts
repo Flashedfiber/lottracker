@@ -65,5 +65,5 @@ export async function GET(req: NextRequest) {
         `;
   }
 
-  return NextResponse.json({ grExists, billMatches });
+  return NextResponse.json({ grExists, billMatches }, { headers: { "Cache-Control": "no-store" } });
 }
