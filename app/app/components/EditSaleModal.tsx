@@ -1,11 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { Lock } from "lucide-react";
 import { SaleRow, toDateInputValue } from "@/lib/stock";
 import { usePartiesQuery } from "@/lib/queries";
-import EditPasswordGate from "./EditPasswordGate";
 import SearchableSelect from "./SearchableSelect";
 import { AppDialog } from "./ModalShell";
+import { useEditMode } from "./EditModeProvider";
 
 export default function EditSaleModal({
   saleLines,
@@ -19,7 +20,7 @@ export default function EditSaleModal({
   const header = saleLines[0];
   const isVoided = Boolean(header.voided_at);
 
-  const [editPassword, setEditPassword] = useState<string | null>(null);
+  const { editMode, openUnlockModal, handleEditAuthError } = useEditMode();
   const [saleCode, setSaleCode] = useState(header.sale_code);
   const [outboundParty, setOutboundParty] = useState(header.outbound_party_name || "");
   const { data: outboundParties = [] } = usePartiesQuery("outbound");
@@ -41,7 +42,10 @@ export default function EditSaleModal({
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (!editPassword) return;
+    if (!editMode) {
+      openUnlockModal();
+      return;
+    }
     setSaving(true);
     setError(null);
 
@@ -66,37 +70,30 @@ export default function EditSaleModal({
       }));
     }
 
-    const res = await fetch(`/api/sales/${header.sale_id}`, {
-      method: "PATCH",
-      headers: {
-        "Content-Type": "application/json",
-        "x-edit-password": editPassword,
-      },
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
+    try {
+      const res = await fetch(`/api/sales/${header.sale_id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
 
-    if (res.ok) {
-      onSaved(`Sale ${saleCode.trim().toUpperCase()} updated.`);
-      onClose();
-    } else if (res.status === 403) {
-      setEditPassword(null);
-    } else {
-      setError(data.error || "Failed to update sale.");
+      if (res.ok) {
+        onSaved(`Sale ${saleCode.trim().toUpperCase()} updated.`);
+        onClose();
+      } else if (res.status === 403) {
+        setError(data.error || "Edit Mode expired. Unlock Edit Mode and save again.");
+        handleEditAuthError(data.error);
+      } else {
+        setError(data.error || "Failed to update sale.");
+      }
+    } catch {
+      setError("Network error while updating sale.");
+    } finally {
+      setSaving(false);
     }
-    setSaving(false);
-  }
-
-  if (!editPassword) {
-    return (
-      <EditPasswordGate
-        title={`Unlock Edit — Sale ${header.sale_code}`}
-        description="Enter the edit password to modify this sale."
-        confirmLabel="Unlock Edit"
-        onUnlocked={(pw) => setEditPassword(pw)}
-        onClose={onClose}
-      />
-    );
   }
 
   const partyOptions =
@@ -210,6 +207,20 @@ export default function EditSaleModal({
             </div>
           </div>
 
+          {!editMode && (
+            <div className="rounded-lg border border-warn/40 bg-warn-soft px-3 py-2 text-xs text-warn flex items-center justify-between gap-2">
+              <span>Edit Mode is locked. Unlock to save your changes.</span>
+              <button
+                type="button"
+                onClick={openUnlockModal}
+                className="inline-flex items-center gap-1 rounded-md border border-warn/40 bg-surface px-2.5 py-1 text-[11px] font-medium text-ink hover:bg-soft shrink-0"
+              >
+                <Lock className="w-3 h-3 text-warn" />
+                Unlock
+              </button>
+            </div>
+          )}
+
           {error && <p className="text-xs text-danger">{error}</p>}
 
           <div className="flex justify-end gap-2 pt-2">
@@ -222,7 +233,7 @@ export default function EditSaleModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || !editMode}
               className="bg-accent text-accent-ink rounded-lg px-4 py-1.5 text-xs font-medium disabled:opacity-50"
             >
               {saving ? "Saving..." : "Save Changes"}

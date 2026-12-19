@@ -17,8 +17,9 @@ import GrDetailDrawer from "../components/GrDetailDrawer";
 import EditParcelModal from "../components/EditParcelModal";
 import EditSaleModal from "../components/EditSaleModal";
 import DispatchSlipModal from "../components/DispatchSlipModal";
-import EditPasswordGate from "../components/EditPasswordGate";
 import MarkPaidModal from "../components/MarkPaidModal";
+import ConfirmActionModal from "../components/ConfirmActionModal";
+import { EditModeButton, useEditMode } from "../components/EditModeProvider";
 
 function sumQuantityInByUnit(rows: StockRow[]): Record<string, number> {
   return rows.reduce<Record<string, number>>((acc, r) => {
@@ -61,6 +62,7 @@ function SettledContent() {
   const [unmarkTarget, setUnmarkTarget] = useState<StockRow | null>(null);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
   const [slipSaleId, setSlipSaleId] = useState<string | null>(null);
+  const { editMode, handleEditAuthError } = useEditMode();
 
   function loadAll() {
     invalidateInventory();
@@ -139,23 +141,29 @@ function SettledContent() {
     [slipSaleId, sales]
   );
 
-  async function executeUnmarkPaid(parcel: StockRow, editPassword: string) {
-    const res = await fetch(`/api/parcels/${parcel.id}/pay`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-edit-password": editPassword,
-      },
-      body: JSON.stringify({ paid: false }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      toast.success(`GR ${parcel.gr_number} unmarked as paid and restored to Dashboard.`);
-      loadAll();
-    } else {
-      toast.error(data.error || "Failed to unmark paid status.");
+  async function executeUnmarkPaid(parcel: StockRow) {
+    try {
+      const res = await fetch(`/api/parcels/${parcel.id}/pay`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ paid: false }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        toast.success(`GR ${parcel.gr_number} unmarked as paid and restored to Dashboard.`);
+        loadAll();
+      } else if (res.status === 403) {
+        handleEditAuthError(data.error);
+      } else {
+        toast.error(data.error || "Failed to unmark paid status.");
+      }
+    } catch {
+      toast.error("Network error while unmarking paid status.");
+    } finally {
+      setUnmarkTarget(null);
     }
-    setUnmarkTarget(null);
   }
 
   function renderTable(rows: StockRow[], hideSupplier = false) {
@@ -174,8 +182,8 @@ function SettledContent() {
                 <th className="py-2.5 pr-3 text-right font-medium">Remaining</th>
               )}
               <th className="py-2.5 pr-3 font-medium">Paid On</th>
-              <th className="py-2.5 pr-3 font-medium">Payment Note</th>
-              <th className="py-2.5 pr-4 text-right font-medium">Action</th>
+              <th className={`py-2.5 ${editMode ? "pr-3" : "pr-4"} font-medium`}>Payment Note</th>
+              {editMode && <th className="py-2.5 pr-4 text-right font-medium">Action</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
@@ -209,18 +217,29 @@ function SettledContent() {
                     {row.paid_at ? new Date(row.paid_at).toLocaleDateString() : "Paid"}
                   </span>
                 </td>
-                <td className="py-2.5 pr-3 text-muted max-w-[200px] truncate" title={row.payment_note || undefined}>
+                <td className={`py-2.5 ${editMode ? "pr-3" : "pr-4"} text-muted max-w-[200px] truncate`} title={row.payment_note || undefined}>
                   {row.payment_note || "—"}
                 </td>
-                <td className="py-2.5 pr-4 text-right whitespace-nowrap">
-                  <button
-                    type="button"
-                    onClick={() => setUnmarkTarget(row)}
-                    className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
-                  >
-                    Unmark Paid
-                  </button>
-                </td>
+                {editMode && (
+                  <td className="py-2.5 pr-4 text-right whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setEditingParcel(row)}
+                        className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setUnmarkTarget(row)}
+                        className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
+                      >
+                        Unmark Paid
+                      </button>
+                    </span>
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
@@ -241,6 +260,7 @@ function SettledContent() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <EditModeButton />
             <a
               href="/api/stock/export?scope=settled"
               className="rounded-lg border bg-surface px-3 py-2 font-medium hover:bg-soft transition-colors"
@@ -505,11 +525,12 @@ function SettledContent() {
       )}
 
       {unmarkTarget && (
-        <EditPasswordGate
+        <ConfirmActionModal
           title={`Unmark Paid — GR ${unmarkTarget.gr_number}`}
-          description="Enter the edit password to clear the paid status and restore this purchase to the main Dashboard."
+          description="Clear the paid status and restore this purchase to the main Dashboard?"
           confirmLabel="Unmark Paid"
-          onUnlocked={(pw) => executeUnmarkPaid(unmarkTarget, pw)}
+          busyLabel="Updating..."
+          onConfirm={() => executeUnmarkPaid(unmarkTarget)}
           onClose={() => setUnmarkTarget(null)}
         />
       )}

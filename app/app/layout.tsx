@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import Nav from "./components/Nav";
 import Providers from "./components/Providers";
+import { EditModeBanner } from "./components/EditModeProvider";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -51,7 +52,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Providers>
           <div className="min-h-screen flex flex-col lg:flex-row">
             <Nav />
-            <div className="flex-1 min-w-0 flex flex-col">{children}</div>
+            <div className="flex-1 min-w-0 flex flex-col">
+              <EditModeBanner />
+              {children}
+            </div>
           </div>
         </Providers>
       </body>

@@ -5,18 +5,18 @@ import { Lock } from "lucide-react";
 import { AppDialog } from "./ModalShell";
 
 export default function EditPasswordGate({
-  title,
-  description,
-  confirmLabel = "Unlock",
+  title = "Unlock Edit Mode",
+  description = "Enter the edit password once to unlock parcel/sale edits, remnant short-close, sale voiding, and payment reversals for 60 minutes.",
+  confirmLabel = "Unlock Edit Mode",
   danger = false,
   onUnlocked,
   onClose,
 }: {
-  title: string;
-  description: string;
+  title?: string;
+  description?: string;
   confirmLabel?: string;
   danger?: boolean;
-  onUnlocked: (password: string) => void | Promise<void>;
+  onUnlocked: (expiresAt: number) => void | Promise<void>;
   onClose: () => void;
 }) {
   const [password, setPassword] = useState("");
@@ -30,7 +30,7 @@ export default function EditPasswordGate({
     setError(null);
 
     try {
-      const res = await fetch("/api/auth/verify-edit", {
+      const res = await fetch("/api/auth/edit-mode", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password }),
@@ -43,7 +43,7 @@ export default function EditPasswordGate({
         return;
       }
 
-      await onUnlocked(password);
+      await onUnlocked(typeof data.expiresAt === "number" ? data.expiresAt : Date.now() + 3_600_000);
     } catch {
       setError("Could not verify password. Try again.");
       setChecking(false);
@@ -53,6 +53,7 @@ export default function EditPasswordGate({
   return (
     <AppDialog
       open
+      elevated
       onOpenChange={(next) => {
         if (!next) onClose();
       }}
@@ -61,7 +62,7 @@ export default function EditPasswordGate({
       <div className="flex items-start gap-3 mb-4">
         <div
           className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 ${
-            danger ? "bg-danger-soft text-danger" : "bg-accent-soft text-accent"
+            danger ? "bg-danger-soft text-danger" : "bg-warn-soft text-warn"
           }`}
         >
           <Lock className="w-4 h-4" />

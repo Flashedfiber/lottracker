@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
+import { Lock } from "lucide-react";
 import { toast } from "sonner";
 import {
   DEFAULT_REMNANT_THRESHOLD,
@@ -28,7 +29,9 @@ import EditSaleModal from "../components/EditSaleModal";
 import GrDetailDrawer from "../components/GrDetailDrawer";
 import DispatchSlipModal from "../components/DispatchSlipModal";
 import MarkPaidModal from "../components/MarkPaidModal";
-import EditPasswordGate from "../components/EditPasswordGate";
+import ConfirmActionModal from "../components/ConfirmActionModal";
+import ShortCloseModal from "../components/ShortCloseModal";
+import { EditModeButton, useEditMode } from "../components/EditModeProvider";
 
 const REMNANT_THRESHOLDS = [5, 10, 25];
 
@@ -59,11 +62,13 @@ export default function AnalyticsPage() {
 
   const [drawerState, setDrawerState] = useState<{ id: string; openClose: boolean } | null>(null);
   const [editingParcel, setEditingParcel] = useState<StockRow | null>(null);
+  const [closingParcel, setClosingParcel] = useState<StockRow | null>(null);
   const [markingPaidParcel, setMarkingPaidParcel] = useState<StockRow | null>(null);
   const [unmarkTarget, setUnmarkTarget] = useState<StockRow | null>(null);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
   const [slipSaleId, setSlipSaleId] = useState<string | null>(null);
   const [showRates] = useShowRates();
+  const { editMode, openUnlockModal, handleEditAuthError } = useEditMode();
 
   function loadAll() {
     invalidateInventory();
@@ -196,10 +201,11 @@ export default function AnalyticsPage() {
               Stock distribution, inbound vs. outbound velocity, aging brackets, sell-through, and remnant lots.
             </p>
           </div>
-          <div className="flex items-center gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             {lastUpdated && (
               <span className="text-subtle">Updated {lastUpdated.toLocaleTimeString()}</span>
             )}
+            <EditModeButton className="py-1.5" />
             <a
               href={`/api/export/xlsx?rates=${showRates ? "1" : "0"}&tz=${tzOffsetMinutes}`}
               className="rounded-lg border bg-surface px-3 py-1.5 font-medium hover:bg-soft transition-colors"
@@ -425,7 +431,7 @@ export default function AnalyticsPage() {
               unit={unit}
               nowMs={nowMs}
               onSelectParcel={(row) => setDrawerState({ id: row.id, openClose: false })}
-              onEditParcel={(row) => setEditingParcel(row)}
+              onEditParcel={editMode ? (row) => setEditingParcel(row) : undefined}
             />
 
             {/* Sell-through Table */}
@@ -433,16 +439,28 @@ export default function AnalyticsPage() {
 
             {/* Remnants Table */}
             <section className="rounded-xl border bg-surface overflow-hidden">
-              <div className="px-4 py-3 border-b flex flex-wrap items-baseline justify-between gap-2">
+              <div className="px-4 py-3 border-b flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-semibold">
                     Remnant Lots ≤ {remnantThreshold} {unit}{" "}
                     <span className="text-xs font-normal text-subtle">({kpis.remnants.length})</span>
                   </h3>
                   <p className="text-xs text-muted mt-0.5">
-                    Active GRs with small leftover quantities — click Close to write off wastage (reversible via Void).
+                    {editMode
+                      ? "Active GRs with small leftover quantities — click Close to write off wastage without re-entering password (reversible via Void)."
+                      : "Active GRs with small leftover quantities — unlock Edit Mode to close remnants or edit lots."}
                   </p>
                 </div>
+                {!editMode && kpis.remnants.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={openUnlockModal}
+                    className="inline-flex items-center gap-1.5 rounded-lg border bg-input px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-soft transition-colors"
+                  >
+                    <Lock className="w-3.5 h-3.5 text-muted" />
+                    <span>Unlock Edit Mode to Close</span>
+                  </button>
+                )}
               </div>
 
               {kpis.remnants.length === 0 ? (
@@ -459,8 +477,8 @@ export default function AnalyticsPage() {
                         <th className="py-2.5 pr-3 font-medium">Supplier</th>
                         <th className="py-2.5 pr-3 font-medium">Age</th>
                         <th className="py-2.5 pr-3 text-right font-medium">In</th>
-                        <th className="py-2.5 pr-3 text-right font-medium">Remaining</th>
-                        <th className="py-2.5 pr-4 text-right font-medium">Actions</th>
+                        <th className={`py-2.5 ${editMode ? "pr-3" : "pr-4"} text-right font-medium`}>Remaining</th>
+                        {editMode && <th className="py-2.5 pr-4 text-right font-medium">Actions</th>}
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
@@ -481,28 +499,30 @@ export default function AnalyticsPage() {
                           <td className="py-2.5 pr-3 text-right tabular-nums text-muted whitespace-nowrap">
                             {formatNumber(r.quantity_in)} {r.primary_unit}
                           </td>
-                          <td className="py-2.5 pr-3 text-right tabular-nums font-semibold whitespace-nowrap">
+                          <td className={`py-2.5 ${editMode ? "pr-3" : "pr-4"} text-right tabular-nums font-semibold whitespace-nowrap`}>
                             {formatNumber(r.quantity_remaining)}{" "}
                             <span className="text-subtle font-normal">{r.primary_unit}</span>
                           </td>
-                          <td className="py-2.5 pr-4 text-right whitespace-nowrap">
-                            <span className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => setDrawerState({ id: r.id, openClose: true })}
-                                className="rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] font-medium text-danger hover:opacity-85"
-                              >
-                                Close
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingParcel(r)}
-                                className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
-                              >
-                                Edit
-                              </button>
-                            </span>
-                          </td>
+                          {editMode && (
+                            <td className="py-2.5 pr-4 text-right whitespace-nowrap">
+                              <span className="inline-flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setClosingParcel(r)}
+                                  className="rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] font-medium text-danger hover:opacity-85"
+                                >
+                                  Close
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingParcel(r)}
+                                  className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
+                                >
+                                  Edit
+                                </button>
+                              </span>
+                            </td>
+                          )}
                         </tr>
                       ))}
                     </tbody>
@@ -542,6 +562,18 @@ export default function AnalyticsPage() {
             setDrawerState(null);
             setSlipSaleId(saleId);
           }}
+          onClosed={(msg) => {
+            toast.success(msg);
+            loadAll();
+          }}
+        />
+      )}
+
+      {closingParcel && (
+        <ShortCloseModal
+          parcel={closingParcel}
+          remnantThreshold={remnantThreshold}
+          onClose={() => setClosingParcel(null)}
           onClosed={(msg) => {
             toast.success(msg);
             loadAll();
@@ -591,27 +623,34 @@ export default function AnalyticsPage() {
       )}
 
       {unmarkTarget && (
-        <EditPasswordGate
+        <ConfirmActionModal
           title={`Unmark Paid — GR ${unmarkTarget.gr_number}`}
-          description="Enter the edit password to clear the paid status for this purchase."
+          description="Clear the paid status for this purchase?"
           confirmLabel="Unmark Paid"
-          onUnlocked={async (pw) => {
-            const res = await fetch(`/api/parcels/${unmarkTarget.id}/pay`, {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-                "x-edit-password": pw,
-              },
-              body: JSON.stringify({ paid: false }),
-            });
-            if (res.ok) {
-              toast.success(`GR ${unmarkTarget.gr_number} unmarked as paid.`);
-              loadAll();
-            } else {
-              const errData = await res.json().catch(() => ({}));
-              toast.error(errData.error || "Failed to unmark paid.");
+          busyLabel="Updating..."
+          onConfirm={async () => {
+            try {
+              const res = await fetch(`/api/parcels/${unmarkTarget.id}/pay`, {
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({ paid: false }),
+              });
+              const data = await res.json().catch(() => ({}));
+              if (res.ok) {
+                toast.success(`GR ${unmarkTarget.gr_number} unmarked as paid.`);
+                loadAll();
+              } else if (res.status === 403) {
+                handleEditAuthError(data.error);
+              } else {
+                toast.error(data.error || "Failed to unmark paid.");
+              }
+            } catch {
+              toast.error("Network error while unmarking paid status.");
+            } finally {
+              setUnmarkTarget(null);
             }
-            setUnmarkTarget(null);
           }}
           onClose={() => setUnmarkTarget(null)}
         />

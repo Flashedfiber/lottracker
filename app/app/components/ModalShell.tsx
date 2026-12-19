@@ -10,6 +10,7 @@ export function AppDialog({
   description,
   maxWidth = "max-w-md",
   printClean = false,
+  elevated = false,
   children,
 }: {
   open: boolean;
@@ -18,19 +19,21 @@ export function AppDialog({
   description?: string;
   maxWidth?: string;
   printClean?: boolean;
+  elevated?: boolean;
   children: React.ReactNode;
 }) {
+  const zClass = elevated ? "z-[60]" : "z-50";
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
         <Dialog.Overlay
-          className={`fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out ${
+          className={`fixed inset-0 ${zClass} bg-black/60 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out ${
             printClean ? "print:hidden" : ""
           }`}
         />
         <Dialog.Content
           aria-describedby={description ? undefined : undefined}
-          className={`fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] ${maxWidth} -translate-x-1/2 -translate-y-1/2 max-h-[90vh] overflow-y-auto rounded-2xl border bg-surface text-ink p-5 shadow-2xl focus:outline-none ${
+          className={`fixed left-1/2 top-1/2 ${zClass} w-[calc(100%-2rem)] ${maxWidth} -translate-x-1/2 -translate-y-1/2 max-h-[90vh] overflow-y-auto rounded-2xl border bg-surface text-ink p-5 shadow-2xl focus:outline-none ${
             printClean
               ? "print:static print:translate-x-0 print:translate-y-0 print:w-full print:max-w-none print:max-h-none print:border-0 print:shadow-none print:bg-white print:text-black print:p-2"
               : ""

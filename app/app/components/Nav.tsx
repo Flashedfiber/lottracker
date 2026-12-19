@@ -12,15 +12,18 @@ import {
   IndianRupee,
   Layers,
   LayoutDashboard,
+  Lock,
   Menu,
   Search,
   TrendingUp,
+  Unlock,
   Users,
   X,
 } from "lucide-react";
 import ThemeSwitcher from "./ThemeSwitcher";
 import CommandPalette from "./CommandPalette";
 import { useShowRates } from "@/lib/rates-pref";
+import { useEditMode } from "./EditModeProvider";
 
 type NavItem = {
   href: string;
@@ -148,11 +151,37 @@ function SidebarLinks({
   );
 }
 
-function SidebarFooterControls() {
+function SidebarFooterControls({ onCloseMobile }: { onCloseMobile?: () => void }) {
   const [showRates, setShowRates] = useShowRates();
+  const { editMode, remainingMinutes, openUnlockModal, lockEditMode } = useEditMode();
 
   return (
     <div className="p-3 border-t space-y-2">
+      <button
+        type="button"
+        onClick={() => {
+          onCloseMobile?.();
+          if (editMode) {
+            lockEditMode();
+          } else {
+            openUnlockModal();
+          }
+        }}
+        className={`w-full flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+          editMode
+            ? "bg-warn-soft border-warn/40 text-warn"
+            : "bg-input text-muted hover:text-ink hover:bg-soft"
+        }`}
+        title={editMode ? "Click to lock & exit Edit Mode" : "Unlock password-protected Edit Mode"}
+      >
+        <span className="inline-flex items-center gap-1.5">
+          {editMode ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+          <span>Edit Mode</span>
+        </span>
+        <span className="text-[10px] uppercase tracking-wider tabular-nums">
+          {editMode ? `${remainingMinutes}m · Lock` : "Locked"}
+        </span>
+      </button>
       <button
         type="button"
         onClick={() => setShowRates(!showRates)}
@@ -179,6 +208,7 @@ function SidebarFooterControls() {
 export default function Nav() {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { editMode, openUnlockModal, lockEditMode } = useEditMode();
 
   return (
     <>
@@ -197,7 +227,21 @@ export default function Nav() {
             </button>
             <BrandLogo />
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => (editMode ? lockEditMode() : openUnlockModal())}
+              aria-label={editMode ? "Exit Edit Mode" : "Unlock Edit Mode"}
+              title={editMode ? "Exit Edit Mode" : "Unlock Edit Mode"}
+              className={`rounded-lg border px-2 py-1.5 text-xs inline-flex items-center gap-1 transition-colors ${
+                editMode
+                  ? "border-warn/40 bg-warn-soft text-warn font-medium"
+                  : "text-muted hover:text-ink hover:bg-soft"
+              }`}
+            >
+              {editMode ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+              <span className="hidden sm:inline">{editMode ? "Editing" : "Edit"}</span>
+            </button>
             <button
               type="button"
               onClick={openCommandPalette}
@@ -232,7 +276,7 @@ export default function Nav() {
               </button>
             </div>
             <SidebarLinks pathname={pathname} onNavigate={() => setMobileOpen(false)} />
-            <SidebarFooterControls />
+            <SidebarFooterControls onCloseMobile={() => setMobileOpen(false)} />
           </aside>
         </div>
       )}

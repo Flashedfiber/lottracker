@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useEditMode } from "./EditModeProvider";
 
 type SearchParcel = {
   id: string;
@@ -38,7 +39,9 @@ type PaletteEntry = {
   title: string;
   subtitle?: string;
   badge?: string;
-  href: string;
+  href?: string;
+  keywords?: string;
+  onSelect?: () => void;
 };
 
 const QUICK_NAV: PaletteEntry[] = [
@@ -61,6 +64,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
 
 export default function CommandPalette() {
   const router = useRouter();
+  const { editMode, remainingMinutes, openUnlockModal, lockEditMode } = useEditMode();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [data, setData] = useState<SearchPayload | null>(null);
@@ -179,6 +183,38 @@ export default function CommandPalette() {
     const q = query.trim().toLowerCase();
     const list: PaletteEntry[] = [];
 
+    // Edit Mode quick action
+    const editAction: PaletteEntry = editMode
+      ? {
+          id: "act-edit-mode",
+          group: "Quick Actions",
+          title: "Exit / Lock Edit Mode",
+          subtitle: "Hide edit, remnant close, void & unmark buttons",
+          badge: `${remainingMinutes}m left`,
+          keywords: "edit mode lock exit close remnant void",
+          onSelect: () => {
+            lockEditMode();
+          },
+        }
+      : {
+          id: "act-edit-mode",
+          group: "Quick Actions",
+          title: "Unlock Edit Mode",
+          subtitle: "Enter edit password once to edit entries & close remnants",
+          badge: "Locked",
+          keywords: "edit mode unlock password close remnant void",
+          onSelect: () => {
+            openUnlockModal();
+          },
+        };
+    if (
+      !q ||
+      editAction.title.toLowerCase().includes(q) ||
+      (editAction.keywords && editAction.keywords.includes(q))
+    ) {
+      list.push(editAction);
+    }
+
     // Matching quick navigation pages
     const matchingPages = q
       ? QUICK_NAV.filter((n) => n.title.toLowerCase().includes(q))
@@ -251,13 +287,17 @@ export default function CommandPalette() {
     }
 
     return list;
-  }, [query, data]);
+  }, [query, data, editMode, remainingMinutes, openUnlockModal, lockEditMode]);
 
   const activeIndex = entries.length === 0 ? -1 : Math.min(highlight, entries.length - 1);
 
   function go(entry: PaletteEntry) {
     setOpen(false);
-    router.push(entry.href);
+    if (entry.onSelect) {
+      entry.onSelect();
+    } else if (entry.href) {
+      router.push(entry.href);
+    }
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {

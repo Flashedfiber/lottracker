@@ -29,8 +29,10 @@ import EditParcelModal from "../components/EditParcelModal";
 import EditSaleModal from "../components/EditSaleModal";
 import GrDetailDrawer from "../components/GrDetailDrawer";
 import DispatchSlipModal from "../components/DispatchSlipModal";
-import EditPasswordGate from "../components/EditPasswordGate";
 import MarkPaidModal from "../components/MarkPaidModal";
+import ConfirmActionModal from "../components/ConfirmActionModal";
+import ShortCloseModal from "../components/ShortCloseModal";
+import { EditModeButton, useEditMode } from "../components/EditModeProvider";
 
 const SALES_PAGE_SIZE = 25;
 
@@ -72,9 +74,11 @@ function DashboardContent() {
   const [unmarkTarget, setUnmarkTarget] = useState<StockRow | null>(null);
   const [selectedParcelId, setSelectedParcelId] = useState<string | null>(null);
   const [editingParcel, setEditingParcel] = useState<StockRow | null>(null);
+  const [closingParcel, setClosingParcel] = useState<StockRow | null>(null);
   const [editingSaleId, setEditingSaleId] = useState<string | null>(null);
   const [slipSaleId, setSlipSaleId] = useState<string | null>(null);
   const [showRates, setShowRates] = useShowRates();
+  const { editMode, handleEditAuthError } = useEditMode();
   const [handledGrParam, setHandledGrParam] = useState<string>("");
 
   // Sync URL query params from Ctrl+K command palette jumps.
@@ -97,42 +101,54 @@ function DashboardContent() {
     }
   }, [urlGr, handledGrParam, stock]);
 
-  async function executeVoid(id: string, editPassword: string) {
+  async function executeVoid(id: string) {
     setVoidingId(id);
 
-    const res = await fetch(`/api/sales/${id}/void`, {
-      method: "POST",
-      headers: { "x-edit-password": editPassword },
-    });
-    const data = await res.json().catch(() => ({}));
+    try {
+      const res = await fetch(`/api/sales/${id}/void`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
 
-    if (res.ok) {
-      toast.success("Sale voided, stock restored.");
-      invalidateInventory();
-    } else {
-      toast.error(data.error || "Failed to void sale.");
+      if (res.ok) {
+        toast.success("Sale voided, stock restored.");
+        invalidateInventory();
+      } else if (res.status === 403) {
+        handleEditAuthError(data.error);
+      } else {
+        toast.error(data.error || "Failed to void sale.");
+      }
+    } catch {
+      toast.error("Network error while voiding sale.");
+    } finally {
+      setVoidingId(null);
+      setVoidTarget(null);
     }
-    setVoidingId(null);
-    setVoidTarget(null);
   }
 
-  async function executeUnmarkPaid(parcel: StockRow, editPassword: string) {
-    const res = await fetch(`/api/parcels/${parcel.id}/pay`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-edit-password": editPassword,
-      },
-      body: JSON.stringify({ paid: false }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.ok) {
-      toast.success(`GR ${parcel.gr_number} unmarked as paid.`);
-      invalidateInventory();
-    } else {
-      toast.error(data.error || "Failed to unmark paid.");
+  async function executeUnmarkPaid(parcel: StockRow) {
+    try {
+      const res = await fetch(`/api/parcels/${parcel.id}/pay`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ paid: false }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        toast.success(`GR ${parcel.gr_number} unmarked as paid.`);
+        invalidateInventory();
+      } else if (res.status === 403) {
+        handleEditAuthError(data.error);
+      } else {
+        toast.error(data.error || "Failed to unmark paid.");
+      }
+    } catch {
+      toast.error("Network error while unmarking paid status.");
+    } finally {
+      setUnmarkTarget(null);
     }
-    setUnmarkTarget(null);
   }
 
   const q = search.trim().toLowerCase();
@@ -306,6 +322,7 @@ function DashboardContent() {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
+            <EditModeButton />
             <a
               href={`/api/export/xlsx?rates=${showRates ? "1" : "0"}&tz=${tzOffsetMinutes}`}
               className="rounded-lg border bg-surface px-3 py-2 font-medium hover:bg-soft transition-colors"
@@ -566,7 +583,11 @@ function DashboardContent() {
               Pending Stock{" "}
               <span className="text-sm font-normal text-subtle">({pendingStock.length} lots)</span>
             </h2>
-            <p className="text-xs text-muted">Click any GR Number to view its full ledger</p>
+            <p className="text-xs text-muted">
+              {editMode
+                ? "Edit Mode active — edit parcels or close remnants directly"
+                : "Click any GR Number to view its full ledger"}
+            </p>
           </div>
 
           {itemGroups.map(([name, rows]) => {
@@ -596,8 +617,10 @@ function DashboardContent() {
                   hideItem={groupBy === "item"}
                   hideParty={groupBy === "party"}
                   showRates={showRates}
+                  editMode={editMode}
                   onSelect={(row) => setSelectedParcelId(row.id)}
                   onEdit={(row) => setEditingParcel(row)}
+                  onCloseRemnant={(row) => setClosingParcel(row)}
                   onMarkPaid={(row) => setMarkingPaidParcel(row)}
                   nowMs={nowMs}
                 />
@@ -653,6 +676,7 @@ function DashboardContent() {
                 <SortableStockTable
                   rows={unpaidSoldOutStock}
                   showRates={showRates}
+                  editMode={editMode}
                   onSelect={(row) => setSelectedParcelId(row.id)}
                   onEdit={(row) => setEditingParcel(row)}
                   onMarkPaid={(row) => setMarkingPaidParcel(row)}
@@ -869,14 +893,16 @@ function DashboardContent() {
                           >
                             Slip
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingSaleId(sale.sale_id)}
-                            className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
-                          >
-                            Edit
-                          </button>
-                          {!sale.voided_at && (
+                          {editMode && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingSaleId(sale.sale_id)}
+                              className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft"
+                            >
+                              Edit
+                            </button>
+                          )}
+                          {editMode && !sale.voided_at && (
                             <button
                               type="button"
                               onClick={() => setVoidTarget({ id: sale.sale_id, code: sale.sale_code })}
@@ -963,12 +989,24 @@ function DashboardContent() {
       )}
 
       {unmarkTarget && (
-        <EditPasswordGate
+        <ConfirmActionModal
           title={`Unmark Paid — GR ${unmarkTarget.gr_number}`}
-          description="Enter the edit password to clear the paid status for this purchase."
+          description="Clear the paid status for this purchase?"
           confirmLabel="Unmark Paid"
-          onUnlocked={(pw) => executeUnmarkPaid(unmarkTarget, pw)}
+          busyLabel="Updating..."
+          onConfirm={() => executeUnmarkPaid(unmarkTarget)}
           onClose={() => setUnmarkTarget(null)}
+        />
+      )}
+
+      {closingParcel && (
+        <ShortCloseModal
+          parcel={closingParcel}
+          onClose={() => setClosingParcel(null)}
+          onClosed={(text) => {
+            toast.success(text);
+            invalidateInventory();
+          }}
         />
       )}
 
@@ -1002,12 +1040,13 @@ function DashboardContent() {
       )}
 
       {voidTarget && (
-        <EditPasswordGate
+        <ConfirmActionModal
           danger
           title={`Void Sale ${voidTarget.code}`}
-          description="Voiding restores sold stock back to the original GR lot(s). Enter the edit password to confirm."
+          description="Voiding restores sold stock back to the original GR lot(s). Confirm to void this sale."
           confirmLabel="Confirm Void"
-          onUnlocked={(pw) => executeVoid(voidTarget.id, pw)}
+          busyLabel="Voiding..."
+          onConfirm={() => executeVoid(voidTarget.id)}
           onClose={() => setVoidTarget(null)}
         />
       )}

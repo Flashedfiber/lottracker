@@ -55,8 +55,10 @@ export default function SortableStockTable({
   hideItem = false,
   hideParty = false,
   showRates = false,
+  editMode = false,
   onSelect,
   onEdit,
+  onCloseRemnant,
   onMarkPaid,
   nowMs,
 }: {
@@ -64,12 +66,15 @@ export default function SortableStockTable({
   hideItem?: boolean;
   hideParty?: boolean;
   showRates?: boolean;
+  editMode?: boolean;
   onSelect: (row: StockRow) => void;
-  onEdit: (row: StockRow) => void;
+  onEdit?: (row: StockRow) => void;
+  onCloseRemnant?: (row: StockRow) => void;
   onMarkPaid: (row: StockRow) => void;
   nowMs: number;
 }) {
   const [sorting, setSorting] = useState<SortingState>([]);
+  const showActionsColumn = editMode || rows.some((r) => !r.paid_at);
 
   const columns = useMemo<ColumnDef<StockRow>[]>(() => {
     const cols: ColumnDef<StockRow>[] = [
@@ -266,21 +271,23 @@ export default function SortableStockTable({
       });
     }
 
-    cols.push(
-      {
-        id: "taka_bales",
-        header: "Taka/Bales",
-        cell: ({ row }) => (
-          <span className="whitespace-nowrap text-muted">
-            {row.original.unit_quantity ? `${row.original.unit_quantity} T/B` : "—"}
-          </span>
-        ),
-      },
-      {
+    cols.push({
+      id: "taka_bales",
+      header: "Taka/Bales",
+      cell: ({ row }) => (
+        <span className="whitespace-nowrap text-muted">
+          {row.original.unit_quantity ? `${row.original.unit_quantity} T/B` : "—"}
+        </span>
+      ),
+    });
+
+    if (showActionsColumn) {
+      cols.push({
         id: "actions",
         header: () => <span className="block text-right">Action</span>,
         cell: ({ row }) => {
           const r = row.original;
+          const remnant = r.is_active && isRemnantRow(r, DEFAULT_REMNANT_THRESHOLD);
           return (
             <div className="text-right whitespace-nowrap">
               <span className="inline-flex items-center gap-1.5">
@@ -293,22 +300,45 @@ export default function SortableStockTable({
                     {r.is_active ? "Pay" : "Mark Paid"}
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => onEdit(r)}
-                  className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
-                >
-                  Edit
-                </button>
+                {editMode && onCloseRemnant && remnant && (
+                  <button
+                    type="button"
+                    onClick={() => onCloseRemnant(r)}
+                    className="rounded-md border border-danger/30 bg-danger-soft px-2 py-1 text-[11px] font-medium text-danger hover:opacity-85 transition-opacity"
+                    title="Short-close remnant lot"
+                  >
+                    Close
+                  </button>
+                )}
+                {editMode && onEdit && (
+                  <button
+                    type="button"
+                    onClick={() => onEdit(r)}
+                    className="rounded-md border px-2 py-1 text-[11px] font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
+                  >
+                    Edit
+                  </button>
+                )}
               </span>
             </div>
           );
         },
-      }
-    );
+      });
+    }
 
     return cols;
-  }, [hideItem, hideParty, showRates, onSelect, onEdit, onMarkPaid, nowMs]);
+  }, [
+    hideItem,
+    hideParty,
+    showRates,
+    editMode,
+    showActionsColumn,
+    onSelect,
+    onEdit,
+    onCloseRemnant,
+    onMarkPaid,
+    nowMs,
+  ]);
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { X } from "lucide-react";
+import { Lock, X } from "lucide-react";
 import {
   DEFAULT_REMNANT_THRESHOLD,
   SaleRow,
@@ -15,6 +15,7 @@ import {
 } from "@/lib/stock";
 import { useShowRates } from "@/lib/rates-pref";
 import { AppSheet } from "./ModalShell";
+import { useEditMode } from "./EditModeProvider";
 
 export default function GrDetailDrawer({
   parcel,
@@ -41,10 +42,9 @@ export default function GrDetailDrawer({
   onViewSlip?: (saleId: string) => void;
   onClosed: (message: string) => void;
 }) {
+  const { editMode, openUnlockModal, handleEditAuthError } = useEditMode();
   const [showCloseBox, setShowCloseBox] = useState(defaultShowClose);
   const [closeReason, setCloseReason] = useState("SHORT CLOSE / WASTAGE");
-  const [closePassword, setClosePassword] = useState("");
-  const [showClosePass, setShowClosePass] = useState(false);
   const [closing, setClosing] = useState(false);
   const [closeError, setCloseError] = useState<string | null>(null);
   const [showRates] = useShowRates();
@@ -84,28 +84,39 @@ export default function GrDetailDrawer({
 
   async function handleShortClose(e: React.FormEvent) {
     e.preventDefault();
+    if (!editMode) {
+      openUnlockModal();
+      return;
+    }
     setClosing(true);
     setCloseError(null);
 
-    const res = await fetch(`/api/parcels/${parcel.id}/close`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-edit-password": closePassword,
-      },
-      body: JSON.stringify({ reason: closeReason }),
-    });
-    const data = await res.json().catch(() => ({}));
+    try {
+      const res = await fetch(`/api/parcels/${parcel.id}/close`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ reason: closeReason }),
+      });
+      const data = await res.json().catch(() => ({}));
 
-    if (res.ok) {
-      onClosed(
-        `GR ${data.grNumber} short-closed (${data.closedQuantity} ${data.primaryUnit || ""} recorded as ${data.saleCode}).`
-      );
-      onClose();
-    } else {
-      setCloseError(data.error || "Failed to short-close parcel.");
+      if (res.ok) {
+        onClosed(
+          `GR ${data.grNumber} short-closed (${data.closedQuantity} ${data.primaryUnit || ""} recorded as ${data.saleCode}).`
+        );
+        onClose();
+      } else if (res.status === 403) {
+        setCloseError(data.error || "Edit Mode expired. Unlock Edit Mode and try again.");
+        handleEditAuthError(data.error);
+      } else {
+        setCloseError(data.error || "Failed to short-close parcel.");
+      }
+    } catch {
+      setCloseError("Network error while closing parcel.");
+    } finally {
+      setClosing(false);
     }
-    setClosing(false);
   }
 
   return (
@@ -264,14 +275,6 @@ export default function GrDetailDrawer({
 
         {/* Quick actions */}
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => onEditParcel(parcel)}
-            className="border rounded-lg px-3 py-1.5 text-xs font-medium hover:bg-soft transition-colors"
-          >
-            Edit Parcel
-          </button>
-
           {!parcel.paid_at && onMarkPaid && (
             <button
               type="button"
@@ -282,32 +285,53 @@ export default function GrDetailDrawer({
             </button>
           )}
 
-          {parcel.paid_at && onUnmarkPaid && (
-            <button
-              type="button"
-              onClick={() => onUnmarkPaid(parcel)}
-              className="border rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
-            >
-              Unmark Paid
-            </button>
-          )}
+          {editMode ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onEditParcel(parcel)}
+                className="border rounded-lg px-3 py-1.5 text-xs font-medium hover:bg-soft transition-colors"
+              >
+                Edit Parcel
+              </button>
 
-          {parcel.is_active && (
+              {parcel.paid_at && onUnmarkPaid && (
+                <button
+                  type="button"
+                  onClick={() => onUnmarkPaid(parcel)}
+                  className="border rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
+                >
+                  Unmark Paid
+                </button>
+              )}
+
+              {parcel.is_active && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCloseBox((v) => !v);
+                    setCloseError(null);
+                  }}
+                  className="border border-danger/30 bg-danger-soft rounded-lg px-3 py-1.5 text-xs font-medium text-danger hover:opacity-85 transition-opacity"
+                >
+                  {remnant ? "Short-Close Remnant" : "Short-Close Remaining"}
+                </button>
+              )}
+            </>
+          ) : (
             <button
               type="button"
-              onClick={() => {
-                setShowCloseBox((v) => !v);
-                setCloseError(null);
-              }}
-              className="border rounded-lg px-3 py-1.5 text-xs font-medium text-danger hover:bg-soft transition-colors"
+              onClick={openUnlockModal}
+              className="inline-flex items-center gap-1.5 border rounded-lg px-3 py-1.5 text-xs font-medium text-muted hover:text-ink hover:bg-soft transition-colors"
             >
-              {remnant ? "Short-Close Remnant" : "Short-Close Remaining"}
+              <Lock className="w-3.5 h-3.5" />
+              <span>Unlock Edit Mode</span>
             </button>
           )}
         </div>
 
-        {/* Inline short-close confirm */}
-        {showCloseBox && parcel.is_active && (
+        {/* Inline short-close confirm (only in Edit Mode) */}
+        {editMode && showCloseBox && parcel.is_active && (
           <form onSubmit={handleShortClose} className="border rounded-xl p-3 space-y-2.5 text-xs">
             <p className="font-medium">
               Close remaining{" "}
@@ -334,33 +358,12 @@ export default function GrDetailDrawer({
                 className="w-full border rounded-lg px-2.5 py-1.5 text-xs"
               />
             </div>
-            <div>
-              <label className="block font-medium mb-1">Edit Password</label>
-              <div className="relative">
-                <input
-                  type={showClosePass ? "text" : "password"}
-                  required
-                  value={closePassword}
-                  onChange={(e) => setClosePassword(e.target.value)}
-                  placeholder="Enter edit password"
-                  className="w-full border rounded-lg pl-2.5 pr-12 py-1.5 text-xs"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowClosePass((v) => !v)}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-medium text-muted hover:text-ink"
-                >
-                  {showClosePass ? "Hide" : "Show"}
-                </button>
-              </div>
-            </div>
             {closeError && <p className="text-danger">{closeError}</p>}
             <div className="flex justify-end gap-2">
               <button
                 type="button"
                 onClick={() => {
                   setShowCloseBox(false);
-                  setClosePassword("");
                   setCloseError(null);
                 }}
                 className="border rounded-lg px-2.5 py-1 hover:bg-soft"
@@ -369,8 +372,8 @@ export default function GrDetailDrawer({
               </button>
               <button
                 type="submit"
-                disabled={closing || !closePassword}
-                className="bg-accent text-accent-ink rounded-lg px-3 py-1 font-medium disabled:opacity-50"
+                disabled={closing}
+                className="bg-danger text-white rounded-lg px-3 py-1 font-medium disabled:opacity-50 hover:opacity-90"
               >
                 {closing ? "Closing..." : "Confirm Close"}
               </button>
@@ -435,7 +438,7 @@ export default function GrDetailDrawer({
                     </span>
                   </div>
 
-                  {(onViewSlip || onEditSale) && (
+                  {(onViewSlip || (editMode && onEditSale)) && (
                     <div className="flex justify-end gap-3 mt-1.5 pt-1.5 border-t border-line text-[11px]">
                       {onViewSlip && (
                         <button
@@ -446,7 +449,7 @@ export default function GrDetailDrawer({
                           Slip
                         </button>
                       )}
-                      {onEditSale && (
+                      {editMode && onEditSale && (
                         <button
                           type="button"
                           onClick={() => onEditSale(line.sale_id)}
