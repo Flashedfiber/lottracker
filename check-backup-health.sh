@@ -19,6 +19,8 @@ fi
 MODE="alert_if_issues"
 if [ "${1:-}" = "--force" ] || [ "${1:-}" = "always" ]; then
   MODE="always"
+elif [ "${1:-}" = "--critical-only" ] || [ "${1:-}" = "alert_if_critical" ]; then
+  MODE="alert_if_critical"
 fi
 
 PORT_VAL="${PORT:-3001}"
