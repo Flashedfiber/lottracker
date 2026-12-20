@@ -34,6 +34,7 @@ services:
       EDIT_PASSWORD: ${EDIT_PASSWORD:?Set EDIT_PASSWORD in root .env}
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      LOTTRACKER_BACKUP_DIR: /backups
       LOTTRACKER_DAILY_LOG_DIR: /backups/daily-logs
       TZ: ${TZ:-Asia/Kolkata}
       PORT: 3001
@@ -61,6 +62,7 @@ services:
         apk add --no-cache curl tzdata >/dev/null &&
         cat <<'EOF' > /etc/crontabs/root
         0 0 * * * curl -sf -X POST -u "$${BASIC_AUTH_USER}:$${BASIC_AUTH_PASS}" -H "Content-Type: application/json" -d "{\"date\":\"$$(date -d '@$$(($(date +%s)-86400))' +%Y-%m-%d)\",\"tz\":-330}" http://app:3001/api/logs/export >/dev/null 2>&1
+        20 2 * * * curl -sf -X POST -u "$${BASIC_AUTH_USER}:$${BASIC_AUTH_PASS}" -H "Content-Type: application/json" -d "{\"mode\":\"alert_if_issues\"}" http://app:3001/api/health/backups >/dev/null 2>&1 || true
         0 20 * * * [ -n "$${TELEGRAM_BOT_TOKEN}" ] && [ -n "$${TELEGRAM_CHAT_ID}" ] && curl -sf -X POST -u "$${BASIC_AUTH_USER}:$${BASIC_AUTH_PASS}" -H "Content-Type: application/json" -d "{\"tz\":-330}" http://app:3001/api/summary/daily >/dev/null 2>&1 || true
         EOF
         exec crond -f -l 8

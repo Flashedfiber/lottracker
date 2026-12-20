@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { SaleRow, StockRow } from "@/lib/stock";
 import type { ChangeLogRow } from "@/lib/changelog";
+import type { BackupHealthReport } from "@/lib/backup-health";
 
 export const queryKeys = {
   stock: ["stock"] as const,
@@ -13,6 +14,7 @@ export const queryKeys = {
   logs: (mode: "day" | "recent", date: string, tz: number) =>
     ["logs", mode, date, tz] as const,
   dailySummary: (date: string, tz: number) => ["summary", "daily", date, tz] as const,
+  backupHealth: ["health", "backups"] as const,
 };
 
 async function fetchJson<T>(url: string): Promise<T> {
@@ -98,6 +100,14 @@ export function useDailySummaryQuery(date: string, tz: number) {
       fetchJson<{ date: string; text: string; telegramConfigured: boolean }>(
         `/api/summary/daily?date=${encodeURIComponent(date)}&tz=${tz}`
       ),
+  });
+}
+
+export function useBackupHealthQuery() {
+  return useQuery({
+    queryKey: queryKeys.backupHealth,
+    queryFn: () => fetchJson<BackupHealthReport>("/api/health/backups"),
+    staleTime: 30_000,
   });
 }
 

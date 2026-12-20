@@ -18,7 +18,7 @@ import {
   sumByUnit,
 } from "@/lib/stock";
 import { useShowRates } from "@/lib/rates-pref";
-import { useLogsQuery, useSalesQuery, useStockQuery } from "@/lib/queries";
+import { useBackupHealthQuery, useLogsQuery, useSalesQuery, useStockQuery } from "@/lib/queries";
 
 const MODULES = [
   {
@@ -69,6 +69,7 @@ export default function Home() {
   const stockQuery = useStockQuery();
   const salesQuery = useSalesQuery();
   const logsQuery = useLogsQuery("recent", "", 0);
+  const healthQuery = useBackupHealthQuery();
   const stock = useMemo(() => stockQuery.data ?? [], [stockQuery.data]);
   const sales = useMemo(() => salesQuery.data ?? [], [salesQuery.data]);
   const recentLogs = useMemo(() => (logsQuery.data ?? []).slice(0, 5), [logsQuery.data]);
@@ -128,6 +129,24 @@ export default function Home() {
           </Link>
         </div>
       </div>
+
+      {/* Critical Backup / SSD / DB Integrity Alert Banner (only shown when action needed) */}
+      {healthQuery.data && healthQuery.data.overall === "critical" && (
+        <Link
+          href="/logs"
+          className="rounded-xl border border-danger/40 bg-danger-soft px-4 py-3 text-xs text-danger flex flex-wrap items-center justify-between gap-2 hover:opacity-90 transition-opacity"
+        >
+          <span>
+            <strong>System Health Alert:</strong>{" "}
+            {healthQuery.data.issues
+              .filter((i) => i.severity === "critical")
+              .slice(0, 2)
+              .map((i) => `${i.source} — ${i.message}`)
+              .join(" · ")}
+          </span>
+          <span className="font-semibold underline shrink-0">Inspect in Daily Logs →</span>
+        </Link>
+      )}
 
       {/* KPI Strip */}
       <div className={`grid grid-cols-2 ${showRates ? "lg:grid-cols-5" : "lg:grid-cols-4"} gap-3.5`}>

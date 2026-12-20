@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { dateKeyInOffset } from "@/lib/stock";
 import { useDailySummaryQuery, useLogsQuery } from "@/lib/queries";
+import BackupHealthCard from "../components/BackupHealthCard";
 
 const ACTION_BADGE: Record<string, { label: string; color: string }> = {
   PARCEL_CREATED: { label: "Inbound", color: "#0ea5e9" },
@@ -136,6 +137,9 @@ export default function LogsPage() {
           </button>
         </div>
       </div>
+
+      {/* Backup, SSD SMART & DB Integrity Monitor */}
+      <BackupHealthCard />
 
       {/* End-of-Day Telegram Summary Card */}
       <section className="rounded-xl border bg-surface p-4 space-y-3">

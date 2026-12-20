@@ -1,6 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { dateKeyInOffset, formatHundredths, toHundredths } from "@/lib/stock";
 import type { ChangeLogRow } from "@/lib/changelog";
+import { getBackupHealthReport } from "@/lib/backup-health";
 
 export type DailySummaryData = {
   date: string;
@@ -165,6 +166,21 @@ export async function buildDailySummary(
     lines.push("");
     lines.push(`✅ No voids or edits today (${dayLogs.length} total log entries).`);
   }
+
+  // Append concise backup & DB integrity status.
+  try {
+    const health = await getBackupHealthReport();
+    if (health.overall === "healthy") {
+      lines.push(`🛡️ Backups & DB Integrity: All healthy`);
+    } else {
+      const icon = health.overall === "critical" ? "🚨" : "⚠️";
+      const topIssues = health.issues
+        .slice(0, 2)
+        .map((i) => `${i.source}: ${i.message}`)
+        .join(" | ");
+      lines.push(`${icon} Backup Health: ${topIssues}`);
+    }
+  } catch {}
 
   return {
     date: dateStr,

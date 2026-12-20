@@ -1,4 +1,4 @@
-pgdata/
-backups/
-migration-pack/
+/pgdata/
+/backups/
+/migration-pack/
 .env*
